@@ -147,6 +147,7 @@ class Session:
         return self.label in ("Thinking", "Working", "Waiting for you") or self.asked_at > self._idle_since
 
     _idle_since = 0.0
+    _hand_off_until = 0.0
 
     async def _prepare(self) -> bool:
         """Stop what runs, choose the app to work in, and look at it."""
@@ -340,15 +341,18 @@ class Session:
                 self.notify("problem", text=d.get("message") or "Something went wrong.")
 
     async def _labelled(self, label: str) -> None:
-        self.label = label
         if label == "Paused":
             self._stop_was_seen()
+        if label == self.label:
+            return  # e.g. the first "Listening" of a connection, which can arrive after a request went out
+        self.label = label
         if label in ("Listening", "Paused"):
             self._drop_queue()
             await self.call(self.desktop.release)
             self._went_idle()
         else:
             self._set_state(STATES.get(label, "working"))
+            self._start_camera()
 
     def _went_idle(self) -> None:
         self._idle_since = time.monotonic()
@@ -489,7 +493,10 @@ class Session:
         if kind == "escape":
             if self.busy or self.talking or self._running:
                 await self.stop("escape")
-        elif self.mode == "drive" and self.label == "Working" and time.monotonic() - self.asked_at > 0.7:
+        elif (
+            self.mode == "drive" and self.label == "Working" and time.monotonic() > self._hand_off_until
+            and time.monotonic() - self.asked_at > 0.7
+        ):  # fmt: skip
             await self.stop("user-input")
             self.notify("problem", text="You took over, so I stopped.")
 
@@ -520,6 +527,7 @@ class Session:
 
     async def answer(self, key: str, approved: bool) -> None:
         if self._drop_question(key):
+            self._hand_off_until = time.monotonic() + 1.0  # the hand that clicked Allow is still on the mouse
             await self.send("confirm.reply", confirm_id=key, approved=approved is True)
 
     # ------------------------------------------------------------------ end

@@ -160,6 +160,23 @@ def test_nothing_is_captured_while_idle():
     run(go())
 
 
+def test_the_greeting_of_a_new_connection_does_not_end_the_request():
+    """The engine says "Listening" when a session opens; it can arrive after
+    the request went out."""
+
+    async def go():
+        r = Rig()
+        await r.s.ask("do it")
+        await r.label("Listening")
+        assert r.s.busy and [d["state"] for d in r.told("state")] == ["thinking"]
+        n = r.desktop.looks
+        await asyncio.sleep(0.4)
+        assert r.desktop.looks > n, "stopped looking in the middle of a task"
+        await r.s.close()
+
+    run(go())
+
+
 def test_an_unchanged_screen_is_not_sent_again():
     async def go():
         r = Rig()

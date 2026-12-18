@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -22,6 +23,9 @@ from .engine import Engine, EnginePlan, brain_proved, owner_fields
 from .recipients import engine_plan, needs_consent
 from .session import Session, Share
 from .settings import Settings
+
+
+log = logging.getLogger("agentico")
 
 
 class CannotStart(RuntimeError):
@@ -126,6 +130,7 @@ class Worker(QObject):
         except (ConnectionClosed, ConnectionError):
             self._idle()  # _listen tells the user once
         except Exception as exc:
+            log.exception("unexpected")
             self._idle()
             self.problem.emit(f"Something went wrong: {type(exc).__name__}: {exc}"[:300])
 

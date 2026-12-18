@@ -78,6 +78,9 @@ def speech_model_size() -> int:
 def install_speech_model(progress: Callable[[float], None]) -> None:
     """Download it from Hugging Face; every file is checked against a known
     hash. Raises LocalSpeechError with a message for the user."""
+    folder = local_speech.model_dir(PC_SPEECH)
+    for left in folder.glob("*.part"):  # of a download that was cut off
+        left.unlink(missing_ok=True)
     local_speech.install(PC_SPEECH, progress)
 
 
