@@ -44,10 +44,14 @@ class FakeDesktop:
             {"n": 1, "role": "button", "title": "OK", "x": 50, "y": 50, "w": 20, "h": 10},
             {"n": 2, "role": "field", "title": "Name", "x": 100, "y": 50, "w": 50, "h": 10},
         ]
-        return Look(shot, table, {1: OK, 2: NAME}, Reading([OK, NAME], []), time.monotonic(), None, app.name if app else None)
+        return Look(
+            shot, table, {1: OK, 2: NAME}, Reading([OK, NAME], []), time.monotonic(), None, app.name if app else None,
+            alone=self.alone,
+        )  # fmt: skip
 
     def act(self, mode, cmd, app, look, control, mapping, stop, visible_only):
         self.ran.append((mode, cmd.raw, app.name if app else None, control.name if control else None))
+        self.visible_only = visible_only
         if self.block:
             self.block.set()
             assert stop.wait(5), "never told to stop"
@@ -67,6 +71,12 @@ class FakeDesktop:
 
     def pointer(self):
         return 10, 20
+
+    def reveal(self, app):
+        self.revealed = app
+
+    revealed = None
+    alone = False
 
 
 class Rig:
@@ -295,6 +305,52 @@ def test_open_moves_the_work_to_the_opened_app():
         await r.command("press #1", **ELEMENT)
         assert r.desktop.ran[-1][2] == "Mail"
         await r.s.close()
+
+    run(go())
+
+
+@pytest.mark.parametrize("alone", [True, False])
+def test_a_point_counts_in_a_covered_app_only_when_the_model_saw_that_app(alone):
+    async def go():
+        r = Rig("background")
+        r.desktop.alone = alone
+        await r.started()
+        await r.command("click 100 100")
+        assert r.desktop.visible_only is not alone
+        await r.s.close()
+
+    run(go())
+
+
+def test_a_picture_asked_for_before_another_app_opened_is_not_sent():
+    """It waited behind the opening, and shows the app worked on before."""
+
+    async def go():
+        r = await Rig("background").started()
+        look = r.desktop.look
+
+        def opened_meanwhile(app, share, mode):
+            r.desktop.look = look
+            r.s.app = MAIL
+            return look(app, share, mode)
+
+        r.desktop.look = opened_meanwhile
+        assert await r.s._look()
+        assert r.s._last.front == "Mail" and r.events("client.state")[-1]["frontmost_app"] == "Mail"
+        await r.s.close()
+
+    run(go())
+
+
+def test_what_was_opened_is_shown_when_the_task_is_done():
+    async def go():
+        for mode, revealed in (("background", MAIL), ("dry-run", None)):
+            r = await Rig(mode).started()
+            await r.command('open "Mail"')
+            assert r.desktop.revealed is None, "in the middle of the task"
+            await r.event("task.updated", title="open mail", state="done", notes=[])
+            assert r.desktop.revealed == revealed
+            await r.s.close()
 
     run(go())
 

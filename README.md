@@ -24,7 +24,7 @@ Then open **Agentico** from the Start menu. Keep this folder: the app runs from 
    paste your API key. That company bills you for what Agentico uses. **Demo** needs
    no key: it runs a short built-in script so you can see how things look.
 2. Read what is sent and to whom, and agree. Nothing is captured before that.
-3. Ask for something. It starts in Dry run, which shows each step and changes nothing.
+3. Ask for something. It starts in Dry run, which shows each step and changes nothing. Then click **Do it** to have it done for real.
 
 To talk: OpenAI and Gemini keys also turn speech into text. With the others, or to
 keep your voice on this PC, download the speech model in Settings (250 MB).
@@ -34,7 +34,7 @@ keep your voice on this PC, download the speech model in Settings (250 MB).
 | Mode | What it does |
 |---|---|
 | **Dry run** | Shows each step and where it would act. Changes nothing. |
-| **Background** | Works in one app while you keep your mouse and keyboard. |
+| **Background** | Works in one app while you keep your mouse and keyboard. An app it opens comes to the front when the task is done. |
 | **Drive** | Uses your real mouse and keyboard, for apps Background cannot work in. Allow it in Settings first. Move the mouse or press a key and it stops. |
 | **Guide** | Points, circles and explains. You do the clicking. |
 
@@ -49,14 +49,16 @@ A hollow arrow only shows a step. A filled arrow does it.
 - It never reads or fills in password fields.
 
 The checks before risky steps are rules and a model's judgement. They can miss
-something. Start with Dry run, and stay near the PC for anything that matters.
+something. A model can also say it did something it did not do: look at the result.
+Start with Dry run, and stay near the PC for anything that matters.
 
 ## What leaves this PC
 
 Only while a task runs, and only to the company you picked:
 
 - pictures of the screen you are working on, or of one app if you choose
-  **Only the app I'm using** in Settings
+  **Only the app I'm using** in Settings. In Background, while the app it works in is
+  behind another window, only a picture of that app
 - the text and buttons of the app it works in
 - what you asked for, and your voice if that company also turns it into text
 

@@ -90,6 +90,10 @@ class Companion(QWidget):
         self._appear()
         self._read.start(_time_to_read(words))
 
+    def hush(self) -> None:
+        """Take back what it is saying."""
+        self._stop_saying()
+
     def _stop_saying(self) -> None:
         self._read.stop()
         self.words = ""

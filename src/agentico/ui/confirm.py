@@ -41,7 +41,10 @@ def question(summary: str) -> str:
 class Confirm(QWidget):
     answered = Signal(str, bool)
 
-    def __init__(self, clicked_by_agent=lambda: user32.GetMessageExtraInfo() & 0xFFFFFFFF == OUR_TAG) -> None:
+    def __init__(
+        self, clicked_by_agent=lambda: user32.GetMessageExtraInfo() & 0xFFFFFFFF == OUR_TAG,
+        *, yes: str = "Allow", no: str = "Cancel", ending: str = "Cancels", asks: bool = True,
+    ) -> None:  # fmt: skip
         super().__init__(
             None,
             Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -51,6 +54,10 @@ class Confirm(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self._by_agent = clicked_by_agent
+        self._ending = ending
+        # Amber: the task waits for you. Otherwise it is only an offer.
+        self._hue = theme.LIGHT.ask if asks else theme.LIGHT.agent
+        self._arrow = "#8A5A00" if asks else theme.LIGHT.agent
         self._key = ""
         self._shown = self._ends = 0.0
         self._seconds = 60.0
@@ -58,9 +65,9 @@ class Confirm(QWidget):
         self._text.setTextFormat(Qt.TextFormat.PlainText)  # it can hold text from a web page
         self._left = QLabel(objectName="muted")
         self._bar = QProgressBar(textVisible=False, maximum=1000)
-        self._bar.setStyleSheet(f"QProgressBar::chunk {{ background: {theme.LIGHT.ask}; }}")
-        self.cancel = QPushButton("Cancel")
-        self.allow = QPushButton("Allow", objectName="primary")
+        self._bar.setStyleSheet(f"QProgressBar::chunk {{ background: {self._hue}; }}")
+        self.cancel = QPushButton(no)
+        self.allow = QPushButton(yes, objectName="primary")
         for b, yes in ((self.cancel, False), (self.allow, True)):
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.installEventFilter(self)
@@ -80,10 +87,13 @@ class Confirm(QWidget):
         self._clock = QTimer(self, interval=100, timeout=self._tick)
 
     def ask(self, key: str, summary: str, seconds: float) -> None:
+        self.put(key, question(summary), seconds)
+
+    def put(self, key: str, words: str, seconds: float) -> None:
         self._key, self._seconds = key, seconds
         self._shown = time.monotonic()
         self._ends = self._shown + seconds
-        self._text.setText(question(summary))
+        self._text.setText(words)
         self._tick()
         self.adjustSize()
         area = QGuiApplication.screenAt(self.cursor().pos()) or QGuiApplication.primaryScreen()
@@ -123,12 +133,12 @@ class Confirm(QWidget):
         if left <= 0:
             self._clicked(False)
             return
-        self._left.setText(f"Cancels in {left:.0f} s")
+        self._left.setText(f"{self._ending} in {left:.0f} s")
         self._bar.setValue(round(1000 * left / self._seconds))
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(0, 0, 6, self.height(), theme.colors().ask)
-        theme.draw_pointer(p, QPointF(22, 20), 24, "#8A5A00")
+        p.fillRect(0, 0, 6, self.height(), self._hue)
+        theme.draw_pointer(p, QPointF(22, 20), 24, self._arrow)

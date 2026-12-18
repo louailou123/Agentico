@@ -385,6 +385,9 @@ RECOVERY_HINTS = {
     # Agentico's client adds these; nothing was posted for any of them either.
     "background_keys": "that shortcut or pointer action cannot reach an app in the background. Use a menu or a "
     "button of the app instead; if only a shortcut will do, say so and ask the user to switch to Drive mode.",
+    "background_no_field": "no text field of this app is chosen, so there is nowhere to type. Write type #N \"text\" "
+    "with a field from the list, or press the app's buttons with press #N. Into a calculator, type digits and "
+    "+ - * / = only. The app is open: do not open it again.",
     "off_target_window": "that point is not in the app you are working in. If the task needs the app shown there, "
     'write open "App name" first.',
     "open_no_window": "it was started but showed no window. Look at the next screenshot before you try again.",

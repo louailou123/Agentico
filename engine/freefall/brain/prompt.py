@@ -255,8 +255,10 @@ WINDOWS_BACKGROUND_HINT = (
     "Mode: background. You act inside one app's windows while the user keeps their own pointer and keyboard focus. "
     "Keys go to the app you last opened or were asked in, so system-wide shortcuts (Start, the app switcher) do "
     'nothing: open an app with open "Name". An app you open stays behind the window in front in this mode, and keys '
-    "go to it all the same: never open it again to bring it forward. Prefer #N elements: press #N on a text field "
-    "makes it the field that type and press return go to. Points outside the app are refused."
+    "go to it all the same: never open it again to bring it forward. While it is covered, the screenshot shows that "
+    "app alone: check there what your lines did. Prefer #N elements: press #N on a text field "
+    "makes it the field that type and press return go to. Into a calculator, type the whole sum with = at the end, "
+    'never press its digits one by one: type "12*7=". Points outside the app are refused.'
 )
 
 

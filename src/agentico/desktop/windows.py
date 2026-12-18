@@ -115,10 +115,10 @@ def pid_of(hwnd: int) -> int:
 
 
 def _owner_pid(hwnd: int, cls: str | None = None) -> int:
+    """0 for a Store app's frame that is still empty: the app is starting."""
     if (cls or class_name(hwnd)) == _FRAME_HOST:
         child = user32.FindWindowExW(hwnd, None, "Windows.UI.Core.CoreWindow", None)
-        if child:
-            return pid_of(child)
+        return pid_of(child) if child else 0
     return pid_of(hwnd)
 
 
@@ -220,6 +220,16 @@ def window_at(x: float, y: float) -> int | None:
     return user32.GetAncestor(hwnd, GA_ROOT) if hwnd else None
 
 
+def covered(app: App) -> bool:
+    """Another window hides some of the app's front window."""
+    for left, top, right, bottom in [win.rect for win in app_windows(app)[:1]]:
+        for fx, fy in ((0.5, 0.5), (0.15, 0.15), (0.85, 0.15), (0.15, 0.85), (0.85, 0.85)):
+            hwnd = window_at(left + fx * (right - left), top + fy * (bottom - top))
+            if hwnd is None or _owner_pid(hwnd) != app.pid:
+                return True
+    return False
+
+
 def app_window_at(app: App, x: float, y: float) -> Window | None:
     """The app's own window at a point, even when another app covers it."""
     for win in app_windows(app):
@@ -277,6 +287,34 @@ def bring_to_front(app: App) -> bool:
     return to_front(hwnd, app)
 
 
+class _LastInput(ctypes.Structure):
+    _fields_ = [("size", w.UINT), ("time", w.DWORD)]
+
+
+def _last_input() -> int:
+    info = _LastInput(ctypes.sizeof(_LastInput))
+    user32.GetLastInputInfo(ctypes.byref(info))
+    return info.time
+
+
+def idle_seconds() -> float:
+    """Since the user's last key or mouse movement. Windows also counts the
+    key to_front() taps, so that one is left out."""
+    last = _last_input()
+    users, tap = _tapped
+    return ((kernel32.GetTickCount() - (users if last == tap else last)) & 0xFFFFFFFF) / 1000
+
+
+class _Flash(ctypes.Structure):
+    _fields_ = [("size", w.UINT), ("hwnd", w.HWND), ("flags", w.DWORD), ("count", w.UINT), ("every", w.DWORD)]
+
+
+def flash(app: App) -> None:
+    """Its taskbar button lights up until the user goes there."""
+    for win in app_windows(app)[:1]:
+        user32.FlashWindowEx(ctypes.byref(_Flash(ctypes.sizeof(_Flash), win.hwnd, 0x2 | 0xC, 0, 0)))
+
+
 def _minimized(app: App) -> int:
     for h in _top_level():
         if user32.IsWindowVisible(h) and user32.IsIconic(h) and title(h) and app_of(h) == app:
@@ -284,14 +322,21 @@ def _minimized(app: App) -> int:
     return 0
 
 
+_tapped = (-1, -1)  # the user's last input before our tap, and the tap
+
+
 def to_front(hwnd: int, app: App) -> bool:
     """Windows lets a program do this only after input that was its own, so
     tap a key that does nothing first."""
+    global _tapped
     for _ in range(10):
         if in_front(app):
             return True
+        last = _last_input()
+        users = _tapped[0] if last == _tapped[1] else last
         tap = (INPUT * 2)(_key_input(vk=0xE8), _key_input(vk=0xE8, flags=2))  # an unassigned key
         user32.SendInput(2, tap, ctypes.sizeof(INPUT))
         user32.SetForegroundWindow(hwnd)
         time.sleep(0.05)
+        _tapped = users, _last_input()
     return in_front(app)

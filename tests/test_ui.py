@@ -88,6 +88,7 @@ def make(qt):
     for a in made:
         a.companion.hide_now()
         a.confirm._clock.stop()
+        a.offer._close()
         for w in (a.panel, a.confirm, a.ink, a.window):
             if w is not None:
                 w.hide()
@@ -305,7 +306,7 @@ def test_drive_needs_permission_and_demo_cannot_act(qt, make):
 
 
 def test_the_companion_through_a_task(qt, make):
-    a = make(**READY)
+    a = make(**READY, mode="guide")
     w, c = a.worker, a.companion
     w.state.emit("thinking")
     assert c.isVisible() and c.state == "thinking" and c.target is None
@@ -339,7 +340,7 @@ def test_saying_no_is_not_shown_as_an_error(qt, make):
 
 
 def test_an_answer_stays_long_enough_to_read(qt, make):
-    a = make(**READY)
+    a = make(**READY, mode="guide")
     c, w = a.companion, a.worker
     w.state.emit("thinking")
     w.say.emit("It is under Display.")
@@ -388,3 +389,58 @@ def test_windows_leaves_our_windows_out_of_screenshots(qt, make):
         got = ctypes.c_uint()
         ctypes.windll.user32.GetWindowDisplayAffinity(ctypes.c_void_p(int(w.winId())), ctypes.byref(got))
         assert got.value == 0x11, type(w).__name__
+
+
+# ---------------------------------------------------------------------- after a dry run
+def dry_run(a, words="open the calculator"):
+    w = a.worker
+    w.state.emit("thinking")
+    w.task.emit(words, "active", "")
+    w.state.emit("working")
+    w.say.emit("The result is 84")
+    w.task.emit(words, "done", "Calculated 84")
+    w.state.emit("idle")
+
+
+def test_a_dry_run_never_claims_it_did_something(qt, make):
+    a = make(**READY)
+    dry_run(a)
+    shown = f"{a.companion.words} {a.companion.text} {a.panel.task_note.text()}"
+    assert "Nothing was changed" in shown and "84" not in shown and "Done" not in shown
+
+
+def test_a_dry_run_can_be_done_for_real(qt, make):
+    a = make(**READY)
+    dry_run(a)
+    assert a.offer.isVisible() and "open the calculator" in a.offer._text.text()
+    QTest.qWait(550)
+    click(a.offer.allow)
+    assert a.settings.mode == "background" and ("ask", "open the calculator") in a.worker.calls
+    names = [c[0] for c in a.worker.calls]
+    assert names.index("configure") < names.index("ask")
+
+
+def test_turning_the_offer_down_changes_nothing(qt, make):
+    a = make(**READY)
+    dry_run(a)
+    QTest.qWait(550)
+    click(a.offer.cancel)
+    assert a.settings.mode == "dry-run" and not any(c[0] == "ask" for c in a.worker.calls)
+    dry_run(a)
+    a.worker.state.emit("thinking")  # something new was asked
+    assert not a.offer.isVisible()
+
+
+def test_no_offer_when_it_really_ran_or_cannot(qt, make):
+    a = make(**READY, mode="background")
+    dry_run(a)
+    assert not a.offer.isVisible() and a.companion.words == "The result is 84"
+    a.use(Settings(setup_done=True))  # the demo
+    dry_run(a)
+    assert not a.offer.isVisible()
+
+
+def test_a_problem_shown_is_also_in_the_log(qt, make, caplog):
+    a = make(**READY)
+    a.worker.problem.emit("Gemini error: 429")
+    assert "Gemini error: 429" in caplog.text

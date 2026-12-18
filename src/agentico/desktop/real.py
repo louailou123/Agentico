@@ -48,14 +48,20 @@ class RealDesktop:
         if app != self._read_for:
             self._shot = self._reading = None
             self._read_for = app
+        # In Background the app may be behind the user's window, where a
+        # picture of the screen would not show what the actions did.
+        alone = share == "screen" and mode == "background" and app is not None and windows.covered(app)
+        if alone and capture.app_only(app, []) is None:
+            alone = False
+        kind = "app" if alone else share
         masks = list(self._reading.passwords) if self._reading else []
-        if share == "screen":
+        if kind == "screen":
             masks += self._other_passwords(app)
         for turn in range(8):
             if turn > 1:
                 time.sleep(0.1)  # the window is still opening or moving
             at = time.monotonic()
-            shot = self._picture(app, share, masks)
+            shot = self._picture(app, kind, masks)
             if shot is None:
                 return None
             same = self._shot is not None and (shot.jpeg, shot.region) == (self._shot.jpeg, self._shot.region)
@@ -74,7 +80,7 @@ class RealDesktop:
         table, refs = controls.table(self._reading, shot)
         return Look(
             shot, table, refs, self._reading, at, self._focus(app, mode), self._front(app, share, mode),
-            self._reading.truncated,
+            self._reading.truncated, alone,
         )  # fmt: skip
 
     def _picture(self, app: App | None, share: str, masks: list[Rect]) -> capture.Shot | None:
@@ -102,7 +108,10 @@ class RealDesktop:
     def _focus(self, app: App | None, mode: str) -> dict | None:
         if app is None:
             return None
-        c = self.background.field if mode == "background" and self.background.field else self.reader.focused(app)
+        c = None
+        if mode == "background":  # what Return would press there
+            c = self.background.field or self.background.calculator(app, self._reading).get("=")
+        c = c or self.reader.focused(app)
         if not isinstance(c, Control):
             return None
         out = {"role": c.role, "title": c.name or c.help or c.ancestor}
@@ -144,6 +153,14 @@ class RealDesktop:
         self._acted = True
         self.background.release()
         return launch.open_target(name, front)
+
+    def reveal(self, app: App) -> None:
+        """Show what was opened behind the user's window, but never pull that
+        window away from somebody who is typing or clicking in it."""
+        if windows.in_front(app) or not windows.still_running(app):
+            return
+        if windows.idle_seconds() < 1.5 or not windows.bring_to_front(app):
+            windows.flash(app)
 
     def release(self) -> list[str]:
         self.background.release()

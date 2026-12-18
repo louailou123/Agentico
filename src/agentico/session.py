@@ -59,6 +59,7 @@ class Look:
     focus: dict | None  # {"role", "title"}: what typing and Return go to
     front: str | None  # the app keys go to
     truncated: bool = False
+    alone: bool = False  # the picture shows only that app, which the user's window covers
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,7 @@ class Desktop(Protocol):
     def act(self, mode, cmd, app, look, control, mapping, stop, visible_only) -> str: ...
     def open(self, name: str, front: bool) -> Opened: ...
     def release(self) -> list[str]: ...
+    def reveal(self, app: App) -> None: ...
     def pointer(self) -> tuple[int, int]: ...
 
 
@@ -148,6 +150,7 @@ class Session:
 
     _idle_since = 0.0
     _hand_off_until = 0.0
+    _opened: App | None = None  # in this task, in Background
 
     async def _prepare(self) -> bool:
         """Stop what runs, choose the app to work in, and look at it."""
@@ -159,7 +162,7 @@ class Session:
                     await self._seen_stop.wait()
             except TimeoutError:
                 pass
-        self._stopped, self._stop = False, Event()
+        self._stopped, self._stop, self._opened = False, Event(), None
         if self.share.kind == "screen":
             self.app = await self.call(self.desktop.front_app)
         self._last = self._last_state = None  # send this look whole
@@ -251,7 +254,10 @@ class Session:
         async with self._looking:
             if self.mode == "drive" and self.share.kind == "screen":
                 self.app = await self.call(self.desktop.front_app) or self.app
-            look = await self.call(self.desktop.look, self.app, self.share.kind, self.mode)
+            app, look = object(), None
+            while app != self.app:  # another app may have opened while this waited its turn
+                app = self.app
+                look = await self.call(self.desktop.look, app, self.share.kind, self.mode)
             if look is None:
                 return False
             last = self._last
@@ -336,6 +342,9 @@ class Session:
                     self._stop_was_seen()
                 note = (d.get("notes") or [""])[-1]
                 self.notify("task", title=d.get("title", ""), state=d.get("state", ""), note=note)
+                if d.get("state") == "done" and self._opened:
+                    app, self._opened = self._opened, None
+                    await self.call(self.desktop.reveal, app)  # it was opened behind the user's window
             case "error":
                 if self.label not in ("Thinking", "Working", "Waiting for you"):
                     self._went_idle()  # the request never became a task; if it does after all, a label says so
@@ -430,9 +439,8 @@ class Session:
             return await self._open(cmd.args["text"])
         if self.app is None or not await self.call(self.desktop.running, self.app):
             raise Refused("no_target_app")
-        via = await self.call(
-            self.desktop.act, self.mode, cmd, self.app, look, control, mapping, self._stop, self.share.kind == "screen"
-        )
+        seen = self.share.kind == "screen" and not (look and look.alone)
+        via = await self.call(self.desktop.act, self.mode, cmd, self.app, look, control, mapping, self._stop, seen)
         return {"via": via}
 
     async def _open(self, name: str) -> dict:
@@ -441,6 +449,8 @@ class Session:
         opened = await self.call(self.desktop.open, name, self.mode == "drive")
         if opened.app:
             self.app = opened.app
+            if self.mode == "background":
+                self._opened = opened.app
         out = {"via": "noop", "open": opened.kind}
         if opened.kind == "app" and opened.app:
             out["opened_app"] = opened.app.name

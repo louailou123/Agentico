@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import logging
 import time
 
 from freefall.home import home
@@ -23,6 +24,11 @@ from .panel import MODE_NAMES, Panel, keys_text
 from .settings import SettingsWindow
 from .setup import Setup
 
+
+
+log = logging.getLogger("agentico")
+OFFER = "offer"
+NOTHING_DONE = "Nothing was changed."
 
 
 def _door() -> str:
@@ -55,6 +61,8 @@ class App(QObject):
         QGuiApplication.styleHints().colorSchemeChanged.connect(lambda _: self._dress())
 
         self.panel, self.companion, self.ink, self.confirm = Panel(), Companion(), Ink(), Confirm()
+        self.offer = Confirm(yes="Do it", no="Not now", ending="Closes", asks=False)
+        self._asked = ""  # the last request as it was typed
         self.window: QWidget | None = None  # setup or settings
         self._asking = False
         self._said_no_at = -9.0
@@ -64,6 +72,7 @@ class App(QObject):
         self.panel.mode_picked.connect(self.pick_mode)
         self.panel.settings_wanted.connect(self.open_settings)
         self.confirm.answered.connect(self._answered)
+        self.offer.answered.connect(self._offer_answered)
         worker.state.connect(self._state)
         worker.acting.connect(self._acting)
         worker.ink.connect(self.ink.add)
@@ -102,7 +111,7 @@ class App(QObject):
 
     def quit(self) -> None:
         self.tray.hide()
-        for w in (self.panel, self.companion, self.ink, self.confirm, self.window):
+        for w in (self.panel, self.companion, self.ink, self.confirm, self.offer, self.window):
             if w is not None:
                 w.hide()
         self.worker.quit()
@@ -208,6 +217,7 @@ class App(QObject):
         return self.settings.mode in ("dry-run", "guide")
 
     def ask(self, words: str) -> None:
+        self._asked = words
         self.ink.clear()
         self.companion.hide_now()
         self.worker.ask(words)
@@ -217,7 +227,10 @@ class App(QObject):
         self.panel.show_busy(self._busy)
         self._badge()
         c = self.companion
+        if state in ("listening", "thinking"):
+            self.offer.gone(OFFER)
         if state == "listening":
+            self._asked = ""
             self.ink.clear()
         if state == "idle":
             if c.state not in RESULTS:
@@ -231,13 +244,30 @@ class App(QObject):
         self.companion.go(x, y, label, hollow=self._hollow)
 
     def _task(self, title: str, state: str, note: str) -> None:
-        self.panel.show_task(title, state, note)
-        if state == "done":
+        dry = state == "done" and self.settings.mode == "dry-run"
+        if dry:
+            note = NOTHING_DONE  # the model writes as if its steps had run
+        self.panel.show_task(title, "dry" if dry else state, note)
+        if dry:
+            self.companion.hush()
+            self.companion.show_state("done", f"That was a dry run. {NOTHING_DONE}", hollow=True)
+            if self.settings.vendor:
+                self._asked = self._asked or title
+                short = title if len(title) <= 90 else title[:88] + "…"
+                words = f"That was a dry run. {NOTHING_DONE}\nDo “{short}” now? Agentico then stays in Background mode."
+                self.offer.put(OFFER, words, 45)
+        elif state == "done":
             self.companion.show_state("done", note or "Done", hollow=self._hollow)
         elif state == "stopped" and self.companion.state not in ("problem", "stopped"):
             self.companion.show_state("stopped")
 
+    def _offer_answered(self, _key: str, yes: bool) -> None:
+        if yes and self._asked:
+            self.pick_mode("background")
+            self.ask(self._asked)
+
     def _problem(self, words: str) -> None:
+        log.error("shown to the user: %s", words)
         if words.startswith("Task stopped") and time.monotonic() - self._said_no_at < 5:
             self.companion.show_state("stopped", "You said no, so I stopped.")
             return

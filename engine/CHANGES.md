@@ -10,9 +10,9 @@ The folder keeps its original name so upstream changes are easy to compare.
 |---|---|
 | `home.py` (new), `config.py`, `server/__init__.py`, `safety/acting.py`, `audio/local_speech.py`, `providers/chatgpt.py` | All data and settings are in `~/.agentico` (`AGENTICO_HOME` overrides it). `~/.freefall`, `~/.config/freefall` and `./freefall.toml` are never read. |
 | `brain/prompt.py`, `brain/loop.py` | On Windows the model is told about `open "Name"`, as upstream does on the Mac. |
-| `brain/prompt.py`, `server/session.py` | On Windows the model is told how Background mode works. |
+| `brain/prompt.py`, `brain/loop.py` (`WINDOWS_BACKGROUND_OPENED`), `server/session.py` | On Windows the model is told how Background mode works there. |
 | `server/session.py` (`reads_elements`) | The app that started the engine may send the controls of the app being worked on while it shares the whole screen. Upstream accepts them only with one shared app. Any other client is still refused. |
-| `server/dispatch.py` (`RECOVERY_HINTS`) | Three more refusals the model may work around: `background_keys`, `off_target_window`, `open_no_window`. Nothing was done for any of them. |
+| `server/dispatch.py` (`RECOVERY_HINTS`) | Four more refusals the model may work around: `background_keys`, `background_no_field`, `off_target_window`, `open_no_window`. Nothing was done for any of them. |
 | `audio/local_speech.py` (`transcribe`) | A fixed language is passed on to Whisper too. Upstream always let Whisper guess. |
 | `providers/*`, `server/*`, `instant.py`, `brain/*` | It calls itself Agentico to the user and to model providers. |
 

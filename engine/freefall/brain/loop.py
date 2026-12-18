@@ -109,6 +109,12 @@ BACKGROUND_OPENED = (
     "may still show another app in front: that is expected. Keys and typing now go to it. Do not open it "
     "again to bring it forward; carry on with the task, or write done if opening it was the task."
 )
+# Agentico's pictures of a covered app show it alone.
+WINDOWS_BACKGROUND_OPENED = (
+    "{line} ran. The app is open behind the window in front, and the screenshot shows it alone. Keys and typing now "
+    "go to it. Do not open it again. If the screenshot already shows what the task asks for, write done: do not "
+    "repeat lines that ran."
+)
 
 # Roles that keep keyboard focus once clicked or pressed (Return there
 # submits the field's form or does nothing; it presses no button).
@@ -1512,7 +1518,8 @@ class Brain:
                 # screenshot still shows the old app in front. Without this a
                 # model opened the app again and again ("switch to safari"
                 # repeated for 23 s, public benchmark).
-                self.feedback.append(BACKGROUND_OPENED.format(line=cmd.as_written))
+                opened = WINDOWS_BACKGROUND_OPENED if resolve_platform(self.cfg.platform) == "windows" else BACKGROUND_OPENED
+                self.feedback.append(opened.format(line=cmd.as_written))
         if res.error:
             timing.extra["error"] = res.error
             self._not_run(cmd)

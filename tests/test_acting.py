@@ -132,7 +132,7 @@ def test_a_password_field_is_refused(back):
 
 
 def test_nothing_to_type_into_is_refused(back):
-    refused("background_focus", back, 'type "lost"')
+    refused("background_no_field", back, 'type "lost"')
 
 
 def test_shortcuts_are_refused_in_background(back):
@@ -306,3 +306,86 @@ def test_open_switches_to_an_app_that_is_running(make_app, monkeypatch):
     monkeypatch.setattr(launch, "installed_apps", lambda: [])
     got = launch.open_target("agentico switch test", front=False)
     assert (got.kind, got.app) == ("app", app.app)
+
+
+# ---------------------------------------------------------------------- calculators
+class Calculator:
+    """A reader that finds a calculator's buttons and no text field."""
+
+    WINDOWS = {**{str(d): f"num{d}Button" for d in range(10)}, "+": "plusButton", "-": "minusButton", "*": "multiplyButton",
+               "/": "divideButton", "=": "equalButton", ",": "decimalSeparatorButton"}  # fmt: skip
+
+    def __init__(self, by_id=True, leave_out=""):
+        self.controls = [
+            controls.Control("button", "in any language" if by_id else key, (0, 0, 9, 9), id=id_ if by_id else "")
+            for key, id_ in self.WINDOWS.items()
+            if key not in leave_out
+        ]
+
+    def read(self, app):
+        return controls.Reading(self.controls, [])
+
+    def focused(self, app):
+        return None
+
+    def again(self, c):
+        return c
+
+
+def calculator(monkeypatch, **options):
+    b, pressed = Background(Calculator(**options)), []
+    monkeypatch.setattr(b, "press", lambda c: pressed.append(c.id or c.name) or "ax-press")
+
+    def run(line, stop=None):
+        cmd = parse_line(line, width=100, height=100)
+        return b.run(cmd, windows.front_app(), controls.Reading([], []), None, None, stop or Event())
+
+    return run, pressed
+
+
+def test_typing_into_a_calculator_presses_its_keys_in_order(monkeypatch):
+    run, pressed = calculator(monkeypatch)
+    run('type "64 * 3.7"')
+    run("press return")
+    assert pressed == ["num6Button", "num4Button", "multiplyButton", "num3Button", "decimalSeparatorButton", "num7Button", "equalButton"]  # fmt: skip
+
+
+def test_a_calculator_whose_keys_only_have_names(monkeypatch):
+    run, pressed = calculator(monkeypatch, by_id=False)
+    run('type "12×8="')
+    assert pressed == ["1", "2", "*", "8", "="]
+
+
+def test_text_a_calculator_has_no_key_for_presses_nothing(monkeypatch):
+    run, pressed = calculator(monkeypatch)
+    with pytest.raises(Refused, match="background_no_field"):
+        run('type "12 apples"')
+    assert pressed == []
+
+
+@pytest.mark.parametrize("missing", ["=", "7"])
+def test_other_buttons_with_digits_are_not_a_calculator(monkeypatch, missing):
+    """Page numbers, or the keypad of a bank that asks for a code."""
+    run, pressed = calculator(monkeypatch, by_id=False, leave_out=missing)
+    with pytest.raises(Refused, match="background_no_field"):
+        run('type "12"')
+    assert pressed == []
+
+
+def test_stop_in_the_middle_of_a_sum(monkeypatch):
+    stop = Event()
+    run, pressed = calculator(monkeypatch)
+    stop.set()
+    with pytest.raises(Refused, match="stopped"):
+        run('type "12"', stop)
+    assert pressed == []
+
+
+def test_a_field_that_takes_the_typing_wins_over_the_keys(monkeypatch):
+    fake = Calculator()
+    b = Background(fake)
+    assert "=" in b.calculator(None)
+    fake.focused = lambda app: controls.Control("field", "Notes", (0, 0, 9, 9))
+    assert b.calculator(None) == {}
+    fake.focused = lambda app: (0, 0, 9, 9)  # a password
+    assert b.calculator(None) == {}

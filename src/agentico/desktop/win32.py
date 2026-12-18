@@ -36,7 +36,7 @@ for lib, name, res, *args in (
     (user32, "GetWindowThreadProcessId", w.DWORD, w.HWND, P(w.DWORD)),
     (user32, "GetWindowRect", w.BOOL, w.HWND, P(w.RECT)),
     (user32, "GetClassNameW", ctypes.c_int, w.HWND, w.LPWSTR, ctypes.c_int),
-    (user32, "GetWindowTextW", ctypes.c_int, w.HWND, w.LPWSTR, ctypes.c_int),
+    (user32, "InternalGetWindowText", ctypes.c_int, w.HWND, w.LPWSTR, ctypes.c_int),
     (user32, "GetAncestor", w.HWND, w.HWND, w.UINT),
     (user32, "GetWindowLongPtrW", LRESULT, w.HWND, ctypes.c_int),
     (user32, "SetWindowLongPtrW", LRESULT, w.HWND, ctypes.c_int, LRESULT),
@@ -111,4 +111,6 @@ def class_name(hwnd) -> str:
 
 
 def title(hwnd) -> str:
-    return text(user32.GetWindowTextW, hwnd)
+    """Never waits for the window: GetWindowText asks our own windows with a
+    message, and the desktop thread would wait for the main one."""
+    return text(user32.InternalGetWindowText, hwnd)

@@ -30,6 +30,13 @@ _WM_CHAR, _WM_KEYDOWN, _WM_KEYUP = 0x102, 0x100, 0x101
 _BUTTONS = {"left": (0x201, 0x202, 0x203, 1), "right": (0x204, 0x205, 0x206, 2), "middle": (0x207, 0x208, 0x209, 16)}
 _EDIT = ("edit", "richedit", "scintilla", "tmemo", "tedit")
 FIELDS = ("field", "document")
+# The keys of Windows' own calculator, whose names change with the language.
+_CALCULATOR_IDS = {f"num{d}Button": str(d) for d in range(10)} | {
+    "plusButton": "+", "minusButton": "-", "multiplyButton": "*", "divideButton": "/", "equalButton": "=",
+    "decimalSeparatorButton": ".", "percentButton": "%", "openParenthesisButton": "(", "closeParenthesisButton": ")",
+}  # fmt: skip
+_SAME_KEY = {"×": "*", "x": "*", "X": "*", "÷": "/", ":": "/", "−": "-", "–": "-", ",": "."}
+_CALCULATOR = {*_CALCULATOR_IDS.values()}
 # Browsers, Electron apps, Firefox, Store and WinUI apps
 _OWN_FOCUS = ("Chrome_WidgetWin", "Mozilla", "ApplicationFrame", "Windows.UI.Core", "WinUI")
 
@@ -79,9 +86,13 @@ class Background:
             case "click" | "double":
                 return self._click(cmd, app, reading, mapping, visible_only)
             case "type":
+                if keys := self.calculator(app):
+                    return self._calculate(a["text"], keys, stop)
                 self._find_field(app)
                 return self._type(a["text"], stop)
             case "press":
+                if a["keys"] == ["return"] and (keys := self.calculator(app)):
+                    return self._calculate("=", keys, stop)
                 return self._keys(a["keys"], app)
             case "scroll":
                 return self._scroll(a, app, mapping, visible_only)
@@ -222,8 +233,36 @@ class Background:
         if isinstance(c, tuple):
             raise Refused("secure_field")
         if c is None or c.role not in (*FIELDS, "combobox"):
-            raise Refused("background_focus")
+            raise Refused("background_no_field")
         self.field, self.all_selected = c, False
+
+    def calculator(self, app: App, reading: Reading | None = None) -> dict[str, Control]:
+        """The keys of a calculator, which has those instead of a text field.
+        Only with all ten digits and "=", so page numbers or the keypad of a
+        bank never count. Empty while a field has the typing."""
+        if self.field is not None:
+            return {}
+        c = self.reader.focused(app)
+        if isinstance(c, tuple) or c is not None and c.role in (*FIELDS, "combobox"):
+            return {}
+        keys: dict[str, Control] = {}
+        for c in (reading or self.reader.read(app)).controls:
+            key = _CALCULATOR_IDS.get(c.id) or _SAME_KEY.get(c.name, c.name)
+            if c.role == "button" and c.enabled and key in _CALCULATOR:
+                keys.setdefault(key, c)
+        return keys if {*"0123456789="} <= keys.keys() else {}
+
+    def _calculate(self, text: str, keys: dict[str, Control], stop: Event) -> str:
+        """Models are good at writing a sum and bad at picking "#25, #27"
+        for 6 and 4, so press the keys for them."""
+        wanted = [_SAME_KEY.get(ch, ch) for ch in text if not ch.isspace()]
+        if not wanted or any(k not in keys for k in wanted):
+            raise Refused("background_no_field")
+        for k in wanted:
+            if stop.is_set():
+                raise Refused("stopped")
+            self.press(self._current(keys[k]))
+        return "ax-press"
 
     def _type(self, text: str, stop: Event) -> str:
         c = self.field

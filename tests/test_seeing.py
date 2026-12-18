@@ -164,3 +164,70 @@ def test_a_locked_screen_gives_no_picture_and_comes_back(monkeypatch):
         m.setattr(capture, "_screen", None)
         assert capture.screen(region, []) is None
     assert capture.screen(region, []).region == region
+
+
+@pytest.mark.parametrize("idle, shown", [(5.0, ["front"]), (0.2, ["flash"])])
+def test_an_opened_app_comes_forward_only_when_the_user_is_not_busy(app, monkeypatch, idle, shown):
+    from agentico.desktop.real import RealDesktop
+
+    did = []
+    monkeypatch.setattr(windows, "idle_seconds", lambda: idle)
+    monkeypatch.setattr(windows, "in_front", lambda a: False)
+    monkeypatch.setattr(windows, "bring_to_front", lambda a: did.append("front") or True)
+    monkeypatch.setattr(windows, "flash", lambda a: did.append("flash"))
+    RealDesktop().reveal(app.app)
+    assert did == shown
+    assert windows.idle_seconds() == idle
+
+
+def test_a_store_app_still_starting_is_not_taken_for_windows_own_frame(app, monkeypatch):
+    """Its outer window belongs to ApplicationFrameHost; the app's own window
+    appears inside it a moment later."""
+    real = windows.class_name
+    monkeypatch.setattr(windows, "class_name", lambda h: "ApplicationFrameWindow" if h == app.hwnd else real(h))
+    assert windows.app_of(app.hwnd) is None
+
+
+def test_in_background_a_covered_app_is_shown_to_the_model_alone(make_app):
+    """Otherwise it works blind, behind the user's own window."""
+    from agentico.desktop.real import RealDesktop
+
+    under = make_app("Under", 300, 200)
+    rect = windows.app_windows(under.app)[0].rect
+    d = RealDesktop()
+    monitor = windows.monitor_of(under.app).rect
+    look = d.look(under.app, "screen", "background")
+    assert look.shot.region == monitor and not look.alone
+    make_app("Over", 300, 200)
+    look = d.look(under.app, "screen", "background")
+    assert look.shot.region == rect and look.alone
+    assert any(c["title"] == "Say hello" for c in look.table)
+    for mode in ("dry-run", "guide"):  # they talk about what the user sees
+        assert not d.look(under.app, "screen", mode).alone
+
+
+def test_no_picture_of_a_covered_app_falls_back_to_the_screen(make_app, monkeypatch):
+    from agentico.desktop.real import RealDesktop
+
+    under = make_app("Under", 300, 200)
+    make_app("Over", 300, 200)
+    monkeypatch.setattr(capture, "app_only", lambda app, masks: None)
+    look = RealDesktop().look(under.app, "screen", "background")
+    assert look.shot.region == windows.monitor_of(under.app).rect and not look.alone
+
+
+def test_our_own_key_tap_is_not_the_user_being_busy(app, monkeypatch):
+    from types import SimpleNamespace
+
+    clock = {"now": 100_000, "last": 90_000}  # ten seconds ago
+    tap = lambda *_: clock.update(last=clock["now"])  # noqa: E731
+    monkeypatch.setattr(windows, "user32", SimpleNamespace(SendInput=tap, SetForegroundWindow=lambda h: 1))
+    monkeypatch.setattr(windows, "kernel32", SimpleNamespace(GetTickCount=lambda: clock["now"]))
+    monkeypatch.setattr(windows, "_last_input", lambda: clock["last"])
+    monkeypatch.setattr(windows, "in_front", lambda a: False)
+    monkeypatch.setattr(windows.time, "sleep", lambda s: clock.update(now=clock["now"] + 50))
+    windows.to_front(app.hwnd, app.app)
+    windows.to_front(app.hwnd, app.app)
+    assert windows.idle_seconds() == 11.0
+    clock["last"] = clock["now"] = clock["now"] + 500  # now the user moves the mouse
+    assert windows.idle_seconds() == 0
