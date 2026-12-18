@@ -221,6 +221,7 @@ def test_esc_twice_stops_a_task(make, app, alone):
         pytest.skip("another window came to the front")
     for flags in (0, 2, 0, 2):
         key = (INPUT * 1)(_key_input(vk=0x1B, flags=flags))
+        key[0].ki.dwExtraInfo = 0  # as from a keyboard; the helper marks keys as the agent's own
         windows.user32.SendInput(1, key, ctypes.sizeof(INPUT))
         time.sleep(0.05)
     assert heard.wait("task", lambda title, state, note: state == "stopped", timeout=3)

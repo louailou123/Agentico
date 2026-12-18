@@ -91,6 +91,8 @@ class Engine:
     def start(self, timeout: float = 60) -> None:
         """Start and wait until it listens. RuntimeError says why it did not."""
         home().mkdir(parents=True, exist_ok=True)
+        for left in home().glob("control-*.json"):  # of engines that ended with their app
+            left.unlink(missing_ok=True)
         self._proc = subprocess.Popen(
             self.args, env=self.env, cwd=home(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
@@ -128,6 +130,7 @@ class Engine:
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait(3)
+        (home() / f"control-{self.port}.json").unlink(missing_ok=True)
 
 
 def _python() -> str:

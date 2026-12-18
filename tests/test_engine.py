@@ -128,6 +128,17 @@ def test_stop_ends_the_process():
     assert not e.alive
 
 
+def test_nothing_is_left_behind():
+    from freefall.home import home
+
+    home().mkdir(parents=True)
+    (home() / "control-1.json").write_text("{}")  # of one that was killed
+    e = Engine(EnginePlan("fake:demo", "local", "off"))
+    e.start()
+    e.stop()
+    assert not list(home().glob("control-*.json"))
+
+
 def test_engine_gets_only_the_keys_of_the_plan(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "from-the-shell")
     monkeypatch.setenv("FREEFALL_DECIDER", "openai:gpt-6-luna")
