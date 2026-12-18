@@ -7,6 +7,9 @@ its own that shows you where. You can also click its icon near the clock and typ
 It runs on the engine of [Freefall](https://github.com/walidboulanouar/freefall),
 an agent made for the Mac, with a new Windows half.
 
+New here? Open [docs/index.html](docs/index.html) in your browser. It is a guide with
+small demonstrations you can click, and it works without internet.
+
 ## Install
 
 You need Windows 11 and Python 3.12 or 3.13 (or [uv](https://docs.astral.sh/uv/),

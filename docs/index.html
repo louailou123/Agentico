@@ -1,0 +1,1282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use Agentico</title>
+<meta name="description" content="Install Agentico on Windows 11, make your first request, choose a mode and stop it at any moment. A guide you can try as you read.">
+<meta name="theme-color" content="#e7ecf0">
+<meta property="og:title" content="How to use Agentico">
+<meta property="og:description" content="Hold three keys, say what you want and let go. A guide you can try as you read.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.15 -.15 1.25 1.25'%3E%3Cpath d='M0 0 .94 .42 .55 .55 .42 .94Z' fill='%23b8125f' stroke='%23b8125f' stroke-width='.1' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+/* Colours and type are the app's own (src/agentico/ui/theme.py). Fuchsia is the
+   agent and nothing else; amber means it needs you. */
+:root {
+  --concrete: #e7ecf0; --paper: #fff; --ink: #1b1b1b; --muted: #515a64; --line: #c5cdd5;
+  --agent: #b8125f; --agent-dark: #970d4c; --tint: #fbe6f0; --asphalt: #202326; --ask: #ffb224; --on-ask: #2b1b00;
+  --sign: "Bahnschrift", "DIN Alternate", "Barlow", "Roboto Condensed", system-ui, sans-serif;
+  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --out: cubic-bezier(0.23, 1, 0.32, 1); --move: cubic-bezier(0.77, 0, 0.175, 1);
+  --gutter: clamp(20px, 5vw, 80px);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: 61px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--concrete); color: var(--ink); font: 400 1.0625rem/1.6 var(--body); overflow-x: clip; }
+h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
+h1, h2, h3 { font-family: var(--sign); font-weight: 700; text-wrap: balance; letter-spacing: -0.015em; }
+h2 { font-size: clamp(2.35rem, 5vw, 4.6rem); line-height: 1; }
+h3 { font-size: 1.4rem; line-height: 1.2; letter-spacing: 0; }
+p { max-width: 62ch; text-wrap: pretty; }
+a { color: var(--agent); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--agent); outline-offset: 3px; border-radius: 4px; }
+code { font-family: var(--mono); font-size: 0.92em; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: fixed; left: 12px; top: -80px; z-index: 90; background: var(--paper); padding: 10px 16px; border-radius: 4px; }
+.skip:focus { top: 12px; }
+
+/* ---------------------------------------------------------------- buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 1px solid var(--line);
+  border-radius: 4px; background: var(--paper); color: var(--ink); text-decoration: none; cursor: pointer; font-weight: 600;
+  transition: transform 140ms var(--out), background-color 140ms ease, border-color 140ms ease;
+}
+.btn.main { background: var(--agent); border-color: var(--agent); color: #fff; }
+.btn:active { transform: scale(0.97); }
+/* No transform here: inside a tilted window the browser would lose the button between press and release. */
+.wbtn:active { box-shadow: inset 0 2px 6px rgba(20, 24, 28, 0.35); }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { border-color: var(--muted); }
+  .btn.main:hover { background: var(--agent-dark); border-color: var(--agent-dark); }
+}
+
+/* ---------------------------------------------------------------- top bar */
+.top { position: sticky; top: 0; z-index: 60; background: var(--concrete); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 8px; font: 700 1.2rem var(--sign); color: var(--ink); text-decoration: none; min-height: 44px; }
+.brand svg { width: 24px; height: 24px; }
+.top nav { margin-left: auto; display: flex; gap: 2px; }
+.top nav a { color: var(--muted); text-decoration: none; padding: 10px 11px; font-size: 0.95rem; border-radius: 4px; transition: color 140ms ease; }
+.top nav a:hover { color: var(--ink); }
+.top nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -3px 0 -1px var(--agent); border-radius: 0; }
+.motion { min-height: 40px; padding: 0 14px; font-size: 0.9rem; white-space: nowrap; }
+.jump { display: none; }
+
+/* ---------------------------------------------------------------- sections */
+.wrap { width: 100%; max-width: 1400px; margin-inline: auto; padding-inline: var(--gutter); }
+section { position: relative; padding-block: clamp(72px, 11vh, 132px); min-height: calc(100svh - 60px); display: flex; align-items: center; overflow: clip; }
+.lead { font-size: clamp(1.1rem, 1.35vw, 1.3rem); line-height: 1.55; color: #33393f; margin-top: 22px; max-width: 56ch; }
+.cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(20px, 3vw, 48px); row-gap: 48px; align-items: center; }
+
+/* ---------------------------------------------------------------- 3D: windows, keys */
+.scene { perspective: 1700px; position: relative; }
+.world { transform-style: preserve-3d; position: relative; will-change: transform; }
+.win { position: relative; transform-style: preserve-3d; font-size: 0.875rem; line-height: 1.45; }
+.win > .face { position: relative; background: var(--paper); border: 1px solid #b9c2cb; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; height: 100%; }
+.win > .edge { position: absolute; inset: 0; border-radius: 8px; background: #98a3ae; }
+.win > .edge:last-of-type { box-shadow: 0 34px 60px -14px rgba(28, 36, 44, 0.42), 0 8px 18px rgba(28, 36, 44, 0.16); }
+.bar { display: flex; align-items: center; height: 34px; flex: none; padding-left: 12px; background: #f3f5f7; font-size: 0.8rem; color: #33393f; white-space: nowrap; }
+.bar span { overflow: hidden; text-overflow: ellipsis; }
+.bar svg { margin-left: auto; width: 108px; height: 34px; flex: none; }
+.wbtn {
+  border: 1px solid var(--line); border-radius: 4px; background: var(--paper); min-height: 36px; padding: 0 16px; font-size: 0.875rem; cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.wbtn.main { background: var(--agent); border-color: var(--agent); color: #fff; font-weight: 600; }
+.wbtn:hover { border-color: var(--muted); }
+.wbtn.main:hover { background: var(--agent-dark); }
+.hit { animation: hit 260ms var(--out); }
+@keyframes hit { 35% { transform: scale(0.965); } }
+.wbtn.hit { animation-name: hit-in; }
+@keyframes hit-in { 35% { box-shadow: inset 0 2px 8px rgba(20, 24, 28, 0.5); } }
+
+.keys { perspective: 1100px; background: none; border: 0; padding: 0; cursor: pointer; display: block; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.plate { display: flex; gap: 12px; transform-style: preserve-3d; transform: rotateX(50deg) rotateZ(-7deg); }
+.key { --h: 92px; position: relative; display: block; width: var(--w, 112px); height: var(--h); transform-style: preserve-3d; transition: transform 190ms var(--out); }
+.key i { position: absolute; inset: 0; border-radius: 13px; background: #aab4be; }
+.key i:first-of-type { box-shadow: 14px 22px 30px 2px rgba(28, 36, 44, 0.42); }
+.key b {
+  position: absolute; inset: 0; border-radius: 13px; display: flex; align-items: flex-end; padding: 12px 15px; font: 600 1.2rem/1 var(--sign); color: var(--ink);
+  background: radial-gradient(120% 130% at 50% 20%, #fff 40%, #dfe5ea 100%); box-shadow: inset 0 0 0 1px #fff, inset 0 -7px 10px -6px rgba(28, 36, 44, 0.22);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.down .key, .key.down { transform: translateZ(-19px); transition-duration: 90ms; }
+.down .key b, .key.down b { background: var(--agent); color: #fff; box-shadow: inset 0 -7px 10px -6px rgba(0, 0, 0, 0.35); }
+.down .key i, .key.down i { background: #7d0c40; }
+.key:nth-child(2) { transition-delay: 18ms; }
+.key:nth-child(3) { transition-delay: 34ms; }
+.keys:focus-visible { outline-offset: 14px; }
+
+/* ---------------------------------------------------------------- the arrow and its label */
+#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 70; pointer-events: none; }
+#flat { position: fixed; left: 0; top: 0; width: 100px; height: 100px; z-index: 70; pointer-events: none; transform-origin: 0 0; overflow: visible; display: none; }
+#tag {
+  position: fixed; left: 0; top: 0; z-index: 71; pointer-events: none; max-width: min(320px, 62vw); padding: 6px 11px; border-radius: 4px; border: 1.5px solid #fff;
+  background: var(--agent); color: #fff; font: 600 0.97rem/1.3 var(--sign); overflow-wrap: anywhere; width: max-content; opacity: 0; transition: opacity 160ms ease;
+}
+#tag.on { opacity: 1; }
+#tag.big { font-size: clamp(1.05rem, 1.5vw, 1.4rem); padding: 9px 16px; }
+#tag.show { background: #fff; color: var(--agent); border-color: var(--agent); }
+#tag.say { background: #fff; color: var(--ink); border-color: var(--agent); }
+#tag.ask { background: var(--ask); color: var(--on-ask); border-color: #fff; }
+#tag .bars, #tag .dots { display: none; align-items: center; gap: 2.5px; height: 1.2em; vertical-align: -0.2em; }
+#tag.listen .bars, #tag.think .dots { display: inline-flex; }
+#tag.listen .bars { margin-right: 10px; }
+#tag .bars i { width: 3px; height: 100%; background: currentColor; border-radius: 2px; transform: scaleY(0.2); animation: bars 520ms ease-in-out infinite alternate; }
+#tag .bars i:nth-child(2) { animation-duration: 380ms; } #tag .bars i:nth-child(3) { animation-duration: 460ms; }
+#tag .bars i:nth-child(4) { animation-duration: 340ms; } #tag .bars i:nth-child(5) { animation-duration: 600ms; }
+@keyframes bars { to { transform: scaleY(1); } }
+#tag .dots { gap: 5px; }
+#tag .dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: dots 900ms ease-in-out infinite; }
+#tag .dots i:nth-child(2) { animation-delay: 130ms; } #tag .dots i:nth-child(3) { animation-delay: 260ms; }
+@keyframes dots { 0%, 70%, 100% { opacity: 0.4; } 30% { opacity: 1; } }
+#ring { position: fixed; left: -22px; top: -22px; width: 44px; height: 44px; border: 3px solid var(--agent); border-radius: 50%; z-index: 69; pointer-events: none; opacity: 0; }
+#mouse { position: fixed; left: 0; top: 0; width: 26px; height: 26px; z-index: 72; pointer-events: none; opacity: 0; transition: opacity 200ms ease; }
+#mouse.on { opacity: 1; }
+
+/* ---------------------------------------------------------------- first screen */
+#top { padding-block: 40px 56px; }
+h1 { font-size: clamp(4rem, 11.6vw, 10.4rem); line-height: 0.86; letter-spacing: -0.035em; }
+.hero { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: 0 3vw; align-items: center; width: 100%; }
+.hero .lead { max-width: 46ch; }
+.hero-act { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 28px; }
+.hero-right { position: relative; align-self: stretch; min-height: min(66vh, 620px); }
+.home { position: absolute; left: 9%; top: 2%; width: min(86%, 56vh, 520px); aspect-ratio: 1; }
+.hero-keys { position: absolute; left: -4%; bottom: -6px; }
+.hero .scene { position: absolute; inset: 4% 0 auto 0; perspective-origin: 30% 40%; }
+.browser { width: 100%; height: min(46vh, 400px); opacity: 0; visibility: hidden; transform: translate3d(34%, 40px, -420px) rotateY(-62deg); transition: transform 700ms var(--out), opacity 260ms ease, visibility 0s 260ms; }
+.browser.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.url { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #f3f5f7; }
+.url div { flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 99px; padding: 4px 14px; font-size: 0.8rem; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.results { position: relative; flex: 1; padding: 14px; display: grid; gap: 12px; align-content: start; overflow: hidden; }
+.hitrow { display: grid; grid-template-columns: 38% 1fr; gap: 14px; align-items: start; }
+.hitrow strong { display: block; font-weight: 600; line-height: 1.3; }
+.hitrow small { color: var(--muted); font-size: 0.78rem; }
+.thumb { aspect-ratio: 16/9; border-radius: 6px; overflow: hidden; background: #3b4147; }
+.thumb svg, .player svg { display: block; width: 100%; height: 100%; }
+.player { position: absolute; inset: 0; background: #14171a; opacity: 0; clip-path: inset(12% 60% 46% 4% round 6px); transition: opacity 120ms ease, clip-path 460ms var(--move); }
+.playing .player { opacity: 1; clip-path: inset(0 0 0 0 round 0); }
+.player .time { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(255, 255, 255, 0.28); }
+.player .time::after { content: ""; position: absolute; inset: 0; background: #fff; transform: scaleX(0); transform-origin: 0 50%; }
+.playing .player .time::after { transform: scaleX(0.4); transition: transform 14s linear 400ms; }
+.plane { transform: translate(96px, -6px); }
+.hitrow:nth-child(2) .thumb svg { transform: scale(-1.5, 1.5); transform-origin: 70% 60%; filter: saturate(0.5) brightness(0.8); }
+.hitrow:nth-child(3) .thumb svg { transform: scale(2.1); transform-origin: 92% 70%; filter: hue-rotate(-14deg) brightness(1.08); }
+.playing .plane { animation: plane 6.5s linear infinite; }
+@keyframes plane { from { transform: translate(-80px, 6px); } to { transform: translate(380px, -34px); } }
+
+/* ---------------------------------------------------------------- install */
+.steps { list-style: none; counter-reset: s; display: grid; gap: 26px; margin-top: 40px; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 6px; }
+.steps li::before { content: counter(s); font: 700 1.9rem/1 var(--sign); color: var(--muted); }
+.steps p { color: #33393f; margin-top: 4px; }
+.term .face { background: #0f1214; border-color: #0f1214; color: #e9edf0; font: 0.95rem/1.6 var(--mono); }
+.term .bar { background: #202326; color: #dfe4e8; font-family: var(--body); }
+.term .bar svg { color: #dfe4e8; }
+.term .body { padding: 18px 20px 22px; min-height: 270px; display: flex; flex-direction: column; gap: 10px; }
+.cmd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+.cmd code { overflow-wrap: anywhere; color: #fff; font-size: 1rem; }
+.cmd code::before { content: "PS> "; color: #9aa5af; }
+.term .wbtn { background: #2c3034; border-color: #59616a; color: #fff; font-family: var(--body); min-height: 40px; }
+.term .out { color: #b9c2ca; min-height: 4.8em; white-space: pre-wrap; }
+.need { display: flex; flex-wrap: wrap; gap: 10px 36px; margin-top: 46px; color: #33393f; }
+.need strong { display: block; font: 700 1.25rem/1.2 var(--sign); color: var(--ink); }
+
+/* ---------------------------------------------------------------- set it up */
+.deck { height: 520px; transform-style: preserve-3d; position: relative; }
+.card { position: absolute; left: 0; top: 0; width: min(100%, 520px); height: 480px; transition: transform 620ms var(--move), opacity 300ms ease, visibility 0s; }
+.card .pad { padding: 22px 26px 20px; display: flex; flex-direction: column; gap: 13px; flex: 1; font-size: 0.95rem; }
+.card h3 { font-size: 1.5rem; }
+.card .row { margin-top: auto; display: flex; justify-content: space-between; }
+.card .row .wbtn:only-child { margin-left: auto; }
+.signs { background: var(--tint); border-radius: 4px; padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.82rem; }
+.signs svg { width: 46px; height: 46px; display: block; overflow: visible; }
+.signs b { display: inline-block; margin: -8px 0 10px 32px; padding: 4px 12px; border-radius: 4px; font: 600 1rem var(--sign); border: 1.5px solid var(--agent); color: var(--agent); background: #fff; }
+.signs div:last-child b { background: var(--agent); color: #fff; border-color: #fff; }
+.pick { display: grid; gap: 2px; border: 0; padding: 0; margin: 0; }
+.pick label { display: grid; grid-template-columns: 26px 1fr; align-items: start; padding: 7px 6px; border-radius: 4px; cursor: pointer; }
+.pick label:hover { background: #f3f5f7; }
+.pick input { accent-color: var(--agent); width: 17px; height: 17px; margin: 3px 0 0; }
+.pick small { display: block; color: var(--muted); font-size: 0.82rem; }
+.side h3 { margin-bottom: 8px; }
+.side .about { min-height: 190px; margin-top: 34px; color: #33393f; }
+.side .about p + p { margin-top: 12px; }
+
+/* ---------------------------------------------------------------- first request */
+#request .head { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px 5vw; align-items: end; }
+#request { padding-top: 46px; }
+#request .lead { margin-top: 0; }
+.try { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 20px; border: 0; padding: 0; }
+.try button { font-size: 0.96rem; border: 1px solid var(--line); background: var(--paper); border-radius: 4px; min-height: 44px; padding: 8px 16px; cursor: pointer; text-align: left; transition: transform 140ms var(--out), border-color 140ms ease; }
+.try button:hover { border-color: var(--muted); }
+.try button:active { transform: scale(0.98); }
+.try button[aria-pressed="true"] { border: 2px solid var(--agent); padding: 7px 15px; background: var(--tint); font-weight: 600; }
+.desk { height: clamp(410px, calc(100svh - 385px), 640px); transform-style: preserve-3d; }
+.desk > .wall { position: absolute; inset: 0; border-radius: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.2 -.2 1.4 1.4'%3E%3Cpath d='M0 0 .94 .42 .55 .55 .42 .94Z' fill='%23fff' fill-opacity='.07' stroke='%23fff' stroke-opacity='.12' stroke-width='.1' stroke-linejoin='round'/%3E%3C/svg%3E") 34% 12% / auto 190% no-repeat, linear-gradient(160deg, #8fa3b4, #5f7484 60%, #495b69); border: 9px solid #17191b; }
+.desk > .edge { position: absolute; inset: 0; border-radius: 14px; background: #0c0e0f; }
+.desk > .edge:last-of-type { box-shadow: 0 60px 80px -30px rgba(28, 36, 44, 0.55); }
+.task { position: absolute; left: 9px; right: 9px; bottom: 9px; height: 44px; background: #eef2f5; border-radius: 0 0 6px 6px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding-right: 14px; font-size: 0.78rem; color: #33393f; transform: translateZ(1px); }
+.tray { border: 0; background: none; border-radius: 4px; width: 44px; height: 40px; display: grid; place-items: center; cursor: pointer; }
+.tray:hover { background: #fff; }
+.tray svg { width: 20px; height: 20px; }
+.pop { position: absolute; opacity: 0; visibility: hidden; transition: transform 420ms var(--out), opacity 180ms ease, visibility 0s 180ms; }
+.pop.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.panel { right: 24px; bottom: 66px; width: 360px; transform: translate3d(0, 60px, 20px); }
+.panel.on { transform: translate3d(0, 0, 80px); }
+.panel .pad { padding: 14px 16px; display: grid; gap: 10px; }
+.panel .t { display: flex; justify-content: space-between; align-items: baseline; font: 700 1.3rem var(--sign); }
+.panel .t span { font: 400 0.82rem var(--body); color: var(--agent); text-decoration: underline; }
+.ask-box { border: 2px solid var(--agent); border-radius: 4px; padding: 7px 9px; min-height: 64px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); }
+.seg > * { border: 1px solid var(--line); margin-left: -1px; text-align: center; padding: 6px 0; font-size: 0.78rem; background: #fff; }
+.seg > :first-child { border-radius: 4px 0 0 4px; margin-left: 0; } .seg > :last-child { border-radius: 0 4px 4px 0; }
+.seg > .is { background: var(--tint); box-shadow: inset 0 0 0 2px var(--agent); font-weight: 600; }
+.panel .go { display: flex; gap: 12px; align-items: end; justify-content: space-between; color: var(--muted); font-size: 0.8rem; }
+.offer { left: 50%; bottom: 76px; width: min(460px, 92%); transform: translate3d(-50%, 60px, 60px); }
+.offer.on { transform: translate3d(-50%, 0, 170px); }
+.box .face { border-left: 6px solid var(--agent); }
+.box .pad { padding: 16px 18px 16px 20px; display: grid; gap: 14px; }
+.box .q { font: 600 1rem/1.4 var(--sign); white-space: pre-line; }
+.box .left { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.box .left i { display: block; height: 100%; background: var(--agent); transform-origin: 0 50%; }
+.box .go { white-space: nowrap; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.82rem; }
+.box .go span { margin-right: auto; }
+.box.amber .face { border-left-color: var(--ask); }
+.box.amber .left i { background: var(--ask); }
+.sim { left: 6%; top: 34px; transform: translate3d(-8%, 20px, -240px) rotateY(50deg); }
+.sim.on { transform: translate3d(0, 0, 60px); }
+#calc { width: 280px; height: min(390px, 100% - 104px); }
+#calc .show { text-align: right; padding: 12px 18px 8px; }
+#calc .show small { display: block; min-height: 1.5em; color: var(--muted); }
+#calc .show b { font: 600 2.9rem/1.1 var(--body); }
+#calc .pads { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 6px; }
+#calc .pads span { display: grid; place-items: center; background: #f3f5f7; border-radius: 4px; font-size: 1rem; transition: background-color 120ms ease, color 120ms ease; }
+#calc .pads .lit { background: #5f7484; color: #fff; }
+#wiki { width: min(560px, 60%); height: min(420px, 100% - 104px); }
+#wiki .art { padding: 16px 22px; display: grid; grid-template-columns: 1fr 34%; gap: 8px 20px; align-content: start; }
+#wiki .art b { font: 400 1.8rem/1.1 Georgia, serif; border-bottom: 1px solid var(--line); padding-bottom: 8px; grid-column: 1/-1; }
+#wiki .art p { font-size: 0.92rem; }
+#wiki .art .thumb { aspect-ratio: 3/4; }
+.desk .browser { position: absolute; width: min(600px, 62%); height: min(420px, 100% - 104px); left: 5%; top: 34px; transform: translate3d(-8%, 20px, -240px) rotateY(50deg); }
+.desk .browser.on { transform: translate3d(0, 0, 60px); }
+.tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px clamp(20px, 4vw, 56px); margin-top: 62px; list-style: none; }
+.tips strong { display: block; font: 700 1.15rem/1.25 var(--sign); margin-bottom: 4px; }
+
+/* ---------------------------------------------------------------- modes */
+#modes .lead { margin-top: 18px; }
+.tabs { display: grid; gap: 0; margin-top: 34px; }
+.tab { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 15px 4px 15px 0; cursor: pointer; }
+.tabs > div:last-child { border-bottom: 1px solid var(--line); }
+.tab b { font: 700 1.45rem/1.15 var(--sign); display: flex; align-items: center; gap: 12px; color: var(--muted); transition: color 140ms ease, transform 220ms var(--out); }
+.tab svg { width: 22px; height: 22px; opacity: 0.55; transition: opacity 140ms ease; }
+.tab:hover b, .tab[aria-expanded="true"] b { color: var(--ink); }
+.tab[aria-expanded="true"] svg { opacity: 1; }
+.more { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 280ms var(--out), visibility 0s 280ms; }
+.more.on { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
+.more > div { overflow: hidden; padding-left: 34px; color: #33393f; }
+.more p { padding-bottom: 8px; } .more p:last-child { padding-bottom: 18px; }
+.layers { height: 560px; transform-style: preserve-3d; }
+.layers .win { position: absolute; transition: transform 760ms var(--move); }
+.form { width: 70%; height: 356px; left: 24%; top: 96px; transform: translateZ(60px); }
+.letter { width: 54%; height: 330px; left: -3%; top: 20px; transform: translateZ(-150px); }
+.form .pad { padding: 20px 24px; display: grid; gap: 14px; align-content: start; }
+.form h3 { font-size: 1.25rem; }
+.fld { display: grid; grid-template-columns: 74px 1fr; align-items: center; }
+.fld div { border: 1px solid var(--line); border-radius: 4px; min-height: 38px; padding: 7px 10px; transition: border-color 140ms ease; }
+.fld div.now { border-color: var(--agent); box-shadow: inset 0 0 0 1px var(--agent); }
+.form .row { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.form .saved { color: #1c6b36; font-weight: 600; opacity: 0; transition: opacity 160ms ease; }
+.form.is-saved .saved { opacity: 1; }
+.letter p { padding: 16px 20px; white-space: pre-wrap; font-size: 0.95rem; }
+.letter p::after { content: ""; display: inline-block; width: 1.5px; height: 1.1em; background: var(--ink); vertical-align: -0.2em; animation: caret 1.06s steps(2, jump-none) infinite; }
+@keyframes caret { from { opacity: 1; } to { opacity: 0; } }
+.layers[data-mode="background"] .letter { transform: translate3d(13%, 176px, 170px); }
+.layers[data-mode="background"] .form { transform: translate3d(8%, -70px, -90px); }
+.who { position: absolute; left: 0; top: -34px; font: 600 1rem var(--sign); color: var(--ink); opacity: 0; transition: opacity 200ms ease; white-space: nowrap; }
+.layers[data-mode="background"] .who { opacity: 1; }
+.ink { opacity: 0; position: absolute; inset: -16px -18px; width: calc(100% + 36px); height: calc(100% + 32px); overflow: visible; pointer-events: none; }
+.ink ellipse { fill: none; stroke: var(--agent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ink.on { opacity: 1; }
+.ink.on ellipse { stroke-dashoffset: 0; transition: stroke-dashoffset 620ms var(--move); }
+
+/* ---------------------------------------------------------------- stop it */
+#stop { background: var(--asphalt); color: #f4f4f4; }
+#stop .lead, #stop p { color: #cfd6dc; }
+#stop :focus-visible { outline-color: #ff8fbe; }
+.esc { perspective: 1200px; background: none; border: 0; padding: 0 0 40px; cursor: pointer; touch-action: manipulation; }
+.esc .plate { transform: rotateX(46deg) rotateZ(-12deg); }
+.esc .key { --w: clamp(170px, 24vw, 350px); --h: clamp(170px, 24vw, 350px); }
+.esc .key i, .esc .key b { border-radius: 40px; }
+.esc .key b { font-size: clamp(2.4rem, 5.6vw, 5.2rem); padding: 30px 36px; }
+.esc .key i:first-of-type { box-shadow: 26px 40px 50px 4px rgba(0, 0, 0, 0.6); }
+.esc .key.down { transform: translateZ(-38px); }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; transform-style: preserve-3d; }
+.tile { height: 92px; border-radius: 8px; background: #33383d; border: 1px solid #4a5057; display: flex; align-items: flex-end; padding: 11px 13px; font-size: 0.85rem; color: #cfd6dc; transform-style: preserve-3d; transition: transform 300ms var(--out), background-color 160ms ease, color 160ms ease; }
+.tile.ok { background: #f4f4f4; color: var(--ink); transform: translateZ(26px); }
+.again { min-height: 44px; background: transparent; color: #fff; border-color: #6b737b; margin-top: 22px; }
+.again:hover { border-color: #fff; }
+
+/* ---------------------------------------------------------------- amber */
+#amber { background: var(--ask); color: var(--on-ask); }
+#amber .lead, #amber p { color: var(--on-ask); }
+#amber :focus-visible { outline-color: var(--on-ask); }
+#amber p + p { margin-top: 14px; }
+.mailstage { height: 500px; transform-style: preserve-3d; }
+.mail { position: absolute; left: 0; top: 0; width: 84%; height: 350px; transition: transform 620ms var(--move), opacity 300ms ease; }
+.mail .pad { padding: 14px 20px; display: grid; gap: 10px; flex: 1; align-content: start; }
+.mail .ln { border-bottom: 1px solid var(--line); padding-bottom: 8px; color: var(--muted); } .mail .ln b { color: var(--ink); font-weight: 400; }
+.mail .wbtn { justify-self: start; background: #2b5f8f; border-color: #2b5f8f; color: #fff; }
+.mail.sent { transform: translate3d(60%, -120px, 160px) rotateY(-30deg); opacity: 0; }
+#sentbox { transform: translate3d(-10%, 30px, -300px) rotateY(46deg); transition: transform 560ms var(--out), opacity 220ms ease, visibility 0s 220ms; }
+#sentbox.on { transform: none; transition-delay: 0s; }
+.rows .ln { display: grid; grid-template-columns: 7em 1fr auto; padding: 9px 4px; }
+#sentrow { background: var(--tint); color: var(--ink); } #sentrow b { font-weight: 600; }
+.qbox { right: 0; bottom: 20px; width: min(440px, 88%); transform: translate3d(0, 70px, 40px); }
+.qbox.on { transform: translate3d(0, 0, 150px); }
+.qbox .wbtn, .offer .wbtn { min-width: 92px; min-height: 40px; }
+
+/* ---------------------------------------------------------------- what leaves */
+.sheets { height: 500px; transform-style: preserve-3d; }
+.sheet { position: absolute; left: 3%; right: 9%; top: 180px; height: 138px; border-radius: 8px; border: 1px solid #b9c2cb; background: #fff; padding: 18px 22px; display: grid; grid-template-columns: 1.5fr 1.2fr 0.8fr; gap: 14px 10px; align-content: start; box-shadow: 0 30px 50px -18px rgba(28, 36, 44, 0.4); font-size: 0.9rem; }
+.sheet .name { font: 600 1.15rem var(--sign); grid-column: 1 / -1; }
+.sheet .f { border: 1px solid var(--line); border-radius: 4px; padding: 8px 11px; height: 42px; background: #fff; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sheet.a { transform: translate3d(0, -178px, -150px); } .sheet.b { transform: translateZ(0); } .sheet.c { transform: translate3d(0, 172px, 130px); }
+.sheet.b { background: rgba(255, 255, 255, 0.6); }
+.paint { background: #17191b !important; border-color: #17191b !important; }
+.sheet.b .f:not(.paint) { opacity: 0.25; }
+.lists { display: grid; gap: 34px; margin-top: 34px; }
+.lists ul { list-style: none; display: grid; gap: 9px; margin-top: 10px; color: #33393f; }
+
+/* ---------------------------------------------------------------- problems */
+#problems .cols { align-items: start; }
+#problems .stick { position: sticky; top: 110px; }
+details { border-top: 1px solid var(--line); } details:last-of-type { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: 1fr 26px; gap: 18px; align-items: center; padding: 17px 0; font: 600 1.17rem/1.3 var(--sign); }
+summary::-webkit-details-marker { display: none; }
+summary svg { width: 20px; height: 20px; justify-self: end; transition: transform 200ms var(--out); }
+details[open] summary svg { transform: rotate(180deg); }
+details p, details ol { padding: 0 44px 20px 0; color: #33393f; }
+details ol { padding-left: 1.3em; }
+
+/* ---------------------------------------------------------------- end */
+#end { min-height: 78svh; }
+#end h2 { font-size: clamp(3.2rem, 9vw, 9rem); line-height: 0.9; letter-spacing: -0.03em; }
+#end .home { position: relative; left: 0; top: 0; width: min(100%, 320px); }
+footer { border-top: 1px solid var(--line); padding: 30px 0 40px; color: var(--muted); font-size: 0.93rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 30px; align-items: center; }
+footer a { color: var(--ink); min-height: 44px; display: inline-flex; align-items: center; }
+footer p { margin-right: auto; }
+
+/* ---------------------------------------------------------------- smaller screens */
+@media (max-height: 820px) and (min-width: 901px) {
+  section { padding-block: 52px; }
+  #request { padding-top: 34px; }
+  .tile { height: 78px; }
+}
+@media (max-width: 1240px) {
+  .keys { --k: 0.8; }
+  .card { width: min(82%, 520px); }
+  .layers[data-mode="background"] .letter { transform: translate3d(17%, 176px, 110px); }
+}
+@media (max-width: 1080px) {
+  .top nav { display: none; }
+  .jump { display: block; margin-left: auto; position: relative; border: 0 !important; }
+  .jump summary { display: flex; min-height: 44px; padding: 0 12px; align-items: center; font: 600 1rem var(--sign); gap: 8px; }
+  .jump ul { position: absolute; right: 0; top: 48px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 6px; list-style: none; width: 230px; box-shadow: 0 24px 44px -14px rgba(28, 36, 44, 0.4); }
+  .jump a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; color: var(--ink); text-decoration: none; border-radius: 4px; }
+  .jump a:hover { background: #f3f5f7; }
+}
+@media (max-width: 900px) {
+  section { min-height: 0; }
+  .cols > * { grid-column: 1 / -1 !important; }
+  .hero { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  .hero-right { min-height: 470px; }
+  .home { width: min(54vw, 300px); left: 20%; top: 8%; }
+  .hero-keys { left: 0; bottom: 0; }
+  .browser { height: 270px; }
+  #request .head { grid-template-columns: minmax(0, 1fr); }
+  .tips { grid-template-columns: minmax(0, 1fr); margin-top: 44px; }
+  #problems .stick { position: static; }
+  .side .about { min-height: 0; margin-top: 30px; }
+}
+@media (max-width: 620px) {
+  body { font-size: 1rem; }
+  section { padding-block: 64px; }
+  .keys { --k: 0.73; }
+  .qbox .wbtn, .offer .wbtn { min-width: 76px; }
+  .top .wrap { gap: 8px; }
+  .btn:not(.motion) { width: 100%; }
+  .key { --h: 70px; } .key b { font-size: 1rem; padding: 10px 11px; } .plate { gap: 9px; }
+  .hero-right { min-height: 384px; }
+  .home { top: 7%; }
+  .card { width: min(92%, 520px); }
+  .thumb { border-radius: 4px; }
+  .hitrow strong { font-size: 0.82rem; }
+  .card { height: 520px; } .deck { height: 560px; } .card .pad { padding: 18px 18px 16px; }
+  .desk { height: 660px; }
+  .panel { left: 14px; right: 14px; width: auto; } .sim, .desk .browser { left: 18px !important; top: 24px !important; }
+  #calc { width: 220px; height: 290px; } #calc .show b { font-size: 2.1rem; }
+  #wiki, .desk .browser { width: calc(100% - 36px); height: 280px; }
+  #wiki .art .thumb { aspect-ratio: 1; }
+  .layers { height: 540px; } .form { width: 86%; left: 10%; top: 70px; height: 300px; } .letter { width: 82%; height: 250px; top: 20px; }
+  .layers[data-mode="background"] .letter { transform: translate3d(5%, 306px, 10px); height: 210px; }
+  .layers[data-mode="background"] .form { transform: translate3d(0, -28px, -60px); }
+  .form .pad { padding: 16px; } .fld { grid-template-columns: 56px 1fr; }
+  .tile { height: 78px; padding: 9px; font-size: 0.8rem; }
+  .mail { width: 96%; } .mailstage { height: 520px; } .qbox { width: 100%; }
+  .sheets { height: 430px; } .sheet { padding: 14px; top: 150px; height: 124px; left: 1%; right: 3%; gap: 12px 7px; } .sheet .f { font-size: 0.78rem; padding: 10px 7px; }
+  .sheet.a { transform: translate3d(0, -150px, -90px); } .sheet.c { transform: translate3d(0, 148px, 60px); }
+  #end .home { width: 150px; }
+}
+
+/* ---------------------------------------------------------------- less motion */
+.still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }
+.still { scroll-behavior: auto; }
+.still #tag .bars i { transform: scaleY(0.6); } .still #tag .dots i { opacity: 0.8; }
+</style>
+</head>
+<body>
+<a class="skip" href="#install">Skip to the guide</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="arrow" viewBox="-.15 -.15 1.25 1.25"><path d="M0 0 .94 .42 .55 .55 .42 .94Z" fill="#b8125f" stroke="#b8125f" stroke-width=".1" stroke-linejoin="round"/></symbol>
+  <symbol id="hollow" viewBox="-.15 -.15 1.25 1.25"><path d="M0 0 .94 .42 .55 .55 .42 .94Z" fill="#fff" stroke="#b8125f" stroke-width=".1" stroke-linejoin="round"/></symbol>
+  <symbol id="wincaps" viewBox="0 0 108 34"><path d="M13 17.5h10M49.5 12.5h9v9h-9zM85 12.5l9 9m0-9-9 9" fill="none" stroke="currentColor" stroke-width="1"/></symbol>
+  <symbol id="chev" viewBox="0 0 20 20"><path d="m4 7 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="film" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f5560"/><stop offset=".62" stop-color="#c9a27a"/><stop offset="1" stop-color="#e2c193"/></linearGradient>
+    <rect width="320" height="180" fill="url(#sky)"/><circle cx="222" cy="104" r="19" fill="#f6e2b8"/>
+    <path d="M0 122c40-18 70-12 110-3s90-16 130-9 60 8 80 3v67H0z" fill="#7d7462"/>
+    <g fill="#4a4844"><g opacity=".5"><circle cx="70" cy="112" r="8"/><circle cx="76" cy="98" r="11"/><circle cx="86" cy="82" r="14"/><circle cx="101" cy="66" r="18"/></g><g opacity=".24"><circle cx="122" cy="50" r="23"/><circle cx="150" cy="38" r="27"/></g></g>
+    <path d="M262 124V88m0 12-10-11m10 3 9-12m-9 24 13-9M280 124v-24m0 8-7-8m7 2 6-7" stroke="#2f2d27" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <path d="M0 146c50-16 96-5 150-10s110-12 170 4v40H0z" fill="#4a4638"/><path d="M0 168c70-13 130 0 190-5s90-6 130 1v16H0z" fill="#25241e"/>
+    <g class="plane"><path d="M30 42h34M32 52h30M36 42v10m22-10v10" stroke="#1d1f1e" stroke-width="2.6" fill="none"/><path d="M20 47c14-4 40-4 54 0-12 5-40 5-54 0zm1-9 8 9h-7z" fill="#1d1f1e"/><path d="M75 37v20" stroke="#1d1f1e" stroke-width="1.6"/></g>
+  </symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><svg aria-hidden="true"><use href="#arrow"/></svg>Agentico</a>
+    <nav aria-label="Guide">
+      <a href="#install">Install</a><a href="#setup">Set up</a><a href="#request">First request</a><a href="#modes">Modes</a><a href="#stop">Stop it</a><a href="#amber">Questions</a><a href="#leaves">Privacy</a><a href="#problems">Problems</a>
+    </nav>
+    <details class="jump"><summary>Contents <svg aria-hidden="true"><use href="#chev"/></svg></summary>
+      <ul><li><a href="#install">Install</a></li><li><a href="#setup">Set up</a></li><li><a href="#request">First request</a></li><li><a href="#modes">Modes</a></li><li><a href="#stop">Stop it</a></li><li><a href="#amber">Questions</a></li><li><a href="#leaves">Privacy</a></li><li><a href="#problems">Problems</a></li></ul>
+    </details>
+    <button class="btn motion" id="motion" type="button">Stop motion</button>
+  </div>
+</header>
+
+<main>
+<section id="top">
+  <div class="wrap hero">
+    <div>
+      <h1>Tell your PC what to do</h1>
+      <p class="lead">Agentico is an open-source app for Windows 11. Hold three keys, say what you want and let go. An arrow of its own does it on your screen, one step at a time.</p>
+      <div class="hero-act"><a class="btn main" href="#install">Install Agentico</a><a class="btn" href="#request">Try a first request</a></div>
+    </div>
+    <div class="hero-right">
+      <div class="home" id="home"></div>
+      <div class="scene"><div class="world" data-rx="5" data-ry="-15"><div class="win browser" id="hero-web"><!--WEB--></div></div></div>
+      <div class="hero-keys">
+        <button class="keys" id="talk" type="button" aria-label="Demonstration: press and hold, then let go">
+          <span class="plate"><span class="key" style="--w:calc(104px * var(--k, 1))"><b>Ctrl</b></span><span class="key" style="--w:calc(118px * var(--k, 1))"><b>Shift</b></span><span class="key" style="--w:calc(216px * var(--k, 1))"><b>Space</b></span></span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap cols">
+    <div style="grid-column:1/7">
+      <h2>Install it with one command</h2>
+      <ol class="steps">
+        <li><div><h3>Get the folder</h3><p>On <a href="https://github.com/louailou123/Agentico">GitHub</a>, choose Code, then Download ZIP. Unpack it where it can stay, because Agentico runs from that folder.</p></div></li>
+        <li><div><h3>Open a terminal there</h3><p>Right-click an empty spot inside the folder and choose Open in Terminal.</p></div></li>
+        <li><div><h3>Run the installer</h3><p>Copy the command, paste it into the terminal and press Enter. It needs no administrator.</p></div></li>
+        <li><div><h3>Open Agentico from the Start menu</h3><p>Its arrow then waits near the clock.</p></div></li>
+      </ol>
+    </div>
+    <div style="grid-column:7/13">
+      <div class="scene"><div class="world" data-rx="7" data-ry="-19">
+        <div class="win term"><div class="face">
+          <div class="bar"><span>Windows PowerShell</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div>
+          <div class="body">
+            <div class="cmd"><code id="cmd">powershell -ExecutionPolicy Bypass -File install.ps1</code><button class="wbtn" id="copy" type="button">Copy</button></div>
+            <div class="out" id="termout" aria-live="polite"></div>
+          </div>
+        </div></div>
+      </div></div>
+      <div class="need"><p><strong>Windows 11</strong>with Python 3.12 or 3.13</p><p><strong>Or uv</strong>which brings its own Python</p><p><strong>About 400 MB</strong>the first time</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="setup">
+  <div class="wrap cols">
+    <div class="side" style="grid-column:1/6">
+      <h2>Set it up once</h2>
+      <p class="lead">The first start shows four short pages. These work like the real ones, so click through them.</p>
+      <div class="about" id="about" aria-live="polite"></div>
+    </div>
+    <div style="grid-column:6/13">
+      <div class="scene"><div class="world deck" data-rx="4" data-ry="-13" id="deck">
+        <div class="win card"><div class="face"><div class="bar"><span>Set up Agentico</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="pad">
+          <h3>Tell your PC what to do</h3>
+          <div class="signs"><div><svg aria-hidden="true"><use href="#hollow"/></svg><b>Press Send</b><br>Hollow: it shows the step</div><div><svg aria-hidden="true"><use href="#arrow"/></svg><b>Press Send</b><br>Filled: it does the step</div></div>
+          <p>Hold Ctrl+Shift+Space, say what you want, then let go.</p><p>It asks before it sends, deletes or pays for anything.</p>
+          <div class="row"><button class="wbtn main" type="button" data-go="1">Set it up</button></div>
+        </div></div></div>
+        <div class="win card"><div class="face"><div class="bar"><span>Set up Agentico</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="pad">
+          <h3>Pick the model that does the thinking</h3>
+          <fieldset class="pick" id="vendor"><legend class="sr">Model</legend>
+            <label><input type="radio" name="vendor" value="openai"><span>OpenAI<small>Understands speech too.</small></span></label>
+            <label><input type="radio" name="vendor" value="anthropic"><span>Anthropic</span></label>
+            <label><input type="radio" name="vendor" value="gemini" checked><span>Google Gemini<small>Understands speech too.</small></span></label>
+            <label><input type="radio" name="vendor" value="openrouter"><span>OpenRouter</span></label>
+            <label><input type="radio" name="vendor" value="demo"><span>Demo<small>No key and nothing sent.</small></span></label>
+          </fieldset>
+          <div class="row"><button class="wbtn" type="button" data-go="0">Back</button><button class="wbtn main" type="button" data-go="2">Continue</button></div>
+        </div></div></div>
+        <div class="win card"><div class="face"><div class="bar"><span>Set up Agentico</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="pad">
+          <h3>What leaves this PC</h3><p><strong>What may Agentico look at?</strong></p>
+          <fieldset class="pick"><legend class="sr">What may Agentico look at?</legend>
+            <label><input type="radio" name="share" checked><span>The whole screen<small>It can open apps and move between them.</small></span></label>
+            <label><input type="radio" name="share"><span>Only the app I’m using<small>It sees and works in that app alone, even when other windows cover it.</small></span></label>
+          </fieldset>
+          <div class="row"><button class="wbtn" type="button" data-go="1">Back</button><button class="wbtn main" type="button" data-go="3">I agree</button></div>
+        </div></div></div>
+        <div class="win card"><div class="face"><div class="bar"><span>Set up Agentico</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="pad">
+          <h3>Ready</h3><p>Hold Ctrl+Shift+Space and talk, or click the arrow near the clock and type.</p><p>It starts in Dry run: it shows each step and changes nothing. When you trust what you see, switch to Background.</p>
+          <div class="row"><button class="wbtn" type="button" data-go="2">Back</button><button class="wbtn main" type="button" data-go="4">Open Agentico</button></div>
+        </div></div></div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section id="request">
+  <div class="wrap">
+    <div class="head">
+      <h2>First it shows you, then it does it</h2>
+      <p class="lead">A new Agentico starts in Dry run: a hollow arrow walks through the steps and changes nothing. Press Do it when you like what you saw. Pick a request and try.</p>
+    </div>
+    <div class="try" role="group" aria-label="Example requests">
+      <button type="button" data-ask="calc" aria-pressed="true">open the calculator and compute 908 minus 251</button>
+      <button type="button" data-ask="web" aria-pressed="false">go to youtube and run a battlefield 1 video</button>
+      <button type="button" data-ask="wiki" aria-pressed="false">open wikipedia and show me the article about Battlefield 1</button>
+    </div>
+    <div class="scene"><div class="world desk" data-rx="9" data-ry="-7" id="desk">
+      <div class="wall"></div>
+      <div class="task"><button class="tray" id="tray" type="button" aria-label="Agentico, near the clock"><svg aria-hidden="true"><use href="#arrow"/></svg></button><span aria-hidden="true">14:45</span></div>
+      <div class="win pop sim" id="calc"><div class="face"><div class="bar"><span>Calculator</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="show"><small></small><b>0</b></div><div class="pads" aria-hidden="true"></div></div></div>
+      <div class="win pop sim" id="wiki"><div class="face"><div class="bar"><span>Battlefield 1 - Wikipedia</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="url"><div>en.wikipedia.org/wiki/Battlefield_1</div></div><div class="art"><b>Battlefield 1</b><p>Battlefield 1 is a first-person shooter from 2016, developed by DICE and published by Electronic Arts. It is set in the First World War.</p><div class="thumb"><svg aria-hidden="true"><use href="#film"/></svg></div></div></div></div>
+      <div class="win browser" id="web"><!--WEB--></div>
+      <div class="win pop panel" id="panel"><div class="face"><div class="pad">
+        <div class="t">What should I do?<span aria-hidden="true">Settings</span></div>
+        <div class="ask-box" id="askbox"></div>
+        <div class="seg" id="seg" aria-hidden="true"><span class="is">Dry run</span><span>Background</span><span>Drive</span><span>Guide</span></div>
+        <div class="go"><span id="segnote">Shows each step and where it would act. Changes nothing.</span><button class="wbtn main" type="button" id="start">Start</button></div>
+      </div></div></div>
+      <div class="win pop offer box" id="offer"><div class="face"><div class="pad"><div class="q"></div><div class="left"><i></i></div><div class="go"><span>Closes in 45 s</span><button class="wbtn" type="button" id="notnow">Not now</button><button class="wbtn main" type="button" id="doit">Do it</button></div></div></div></div>
+    </div></div>
+    <p class="sr" id="say" aria-live="polite"></p>
+    <ul class="tips">
+      <li><strong>Name the app and the result</strong>“Open the calculator and compute 908 minus 251” works better than “do some maths”.</li>
+      <li><strong>Ask for one thing at a time</strong>Check the result, then ask for the next. A model can say it did something it did not do.</li>
+      <li><strong>Use your own language</strong>The app is in English, but you can speak and type in any language the model knows.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="modes">
+  <div class="wrap cols">
+    <div style="grid-column:1/6">
+      <h2>Four modes, one arrow</h2>
+      <p class="lead">You choose how much it may do, in the panel near the clock.</p>
+      <div class="tabs" id="tabs">
+        <div><button class="tab" type="button" data-mode="dry" aria-expanded="false" aria-controls="m-dry"><b><svg aria-hidden="true"><use href="#hollow"/></svg>Dry run</b></button><div class="more" id="m-dry"><div><p>Shows each step and where it would act. Changes nothing.</p><p>Use it for anything you have not tried before.</p></div></div></div>
+        <div><button class="tab" type="button" data-mode="background" aria-expanded="false" aria-controls="m-background"><b><svg aria-hidden="true"><use href="#arrow"/></svg>Background</b></button><div class="more" id="m-background"><div><p>Works in one app while you keep your mouse and keyboard for another.</p><p>Use it for everyday requests. An app it opens comes to the front when you pause, and stays behind while you type.</p></div></div></div>
+        <div><button class="tab" type="button" data-mode="drive" aria-expanded="false" aria-controls="m-drive"><b><svg aria-hidden="true"><use href="#arrow"/></svg>Drive</b></button><div class="more" id="m-drive"><div><p>Uses your real mouse and keyboard, for apps Background cannot work in. Allow it in Settings first.</p><p>Move the mouse or press a key and it stops. Try it: move over the window while it works.</p></div></div></div>
+        <div><button class="tab" type="button" data-mode="guide" aria-expanded="false" aria-controls="m-guide"><b><svg aria-hidden="true"><use href="#arrow"/></svg>Guide</b></button><div class="more" id="m-guide"><div><p>Points, circles and explains. You do the clicking.</p><p>Use it to learn an app. Here it waits for you to press Save.</p></div></div></div>
+      </div>
+    </div>
+    <div style="grid-column:6/13">
+      <div class="scene"><div class="world layers" data-rx="7" data-ry="-18" id="layers" data-mode="dry">
+        <div class="win letter" id="letter"><span class="who">You keep typing here</span><div class="face"><div class="bar"><span>Letter to Amina</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><p id="typed"></p></div></div>
+        <div class="win form" id="form"><span class="who">Agentico works here</span><div class="face"><div class="bar"><span>Contacts</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="pad">
+          <h3>New contact</h3>
+          <div class="fld"><span>Name</span><div id="f1"></div></div><div class="fld"><span>City</span><div id="f2"></div></div><div class="fld"><span>Job</span><div id="f3"></div></div>
+          <div class="row"><span class="saved">Saved</span><span style="position:relative"><button class="wbtn" type="button" id="save">Save</button><svg class="ink" id="ink" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="30" rx="47" ry="26" pathLength="1" vector-effect="non-scaling-stroke"/></svg></span></div>
+        </div></div></div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section id="stop">
+  <div class="wrap cols">
+    <div style="grid-column:1/6">
+      <button class="esc" id="esc" type="button" aria-label="Esc key: press twice"><span class="plate"><span class="key"><b>Esc</b></span></span></button>
+    </div>
+    <div style="grid-column:6/13">
+      <h2>Press Esc twice and it stops</h2>
+      <p class="lead">In every mode, at any moment. The arrow below is busy: stop it with your keyboard, or click the key twice.</p>
+      <div class="scene" style="margin-top:38px"><div class="world" data-rx="12" data-ry="-10"><div class="tiles" id="tiles"></div></div></div>
+      <button class="btn again" id="again" type="button" hidden>Start it again</button>
+      <p style="margin-top:26px">While a program running as administrator is in front, Agentico cannot see the Esc key. Right-click its arrow near the clock and choose Stop.</p>
+    </div>
+  </div>
+</section>
+
+<section id="amber">
+  <div class="wrap cols">
+    <div style="grid-column:1/6">
+      <h2>Amber means it needs you</h2>
+      <p class="lead">Agentico asks before it sends, deletes, pays or closes something. Only your own click answers. If you do nothing, the answer is Cancel.</p>
+      <p style="margin-top:26px">These checks can miss something. Look at each result, and stay near the PC for anything that matters.</p>
+      <p>It never reads or fills in a password box.</p>
+    </div>
+    <div style="grid-column:6/13">
+      <div class="scene"><div class="world mailstage" data-rx="7" data-ry="-17">
+        <div class="win mail" id="mail"><div class="face"><div class="bar"><span>New message</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="pad"><div class="ln">To <b>Amina</b></div><div class="ln">Subject <b>Saturday</b></div><p>Hi Amina, the train gets in at 10:40 on Saturday. See you at the station.</p><button class="wbtn" type="button" id="send" tabindex="-1">Send</button></div></div></div>
+        <div class="win pop mail" id="sentbox"><div class="face"><div class="bar"><span>Sent</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div><div class="pad rows"><div class="ln" id="sentrow"><b>Amina</b><span>Saturday</span><span>now</span></div><div class="ln"><b>Karim</b><span>The garden photos</span><span>Monday</span></div><div class="ln"><b>Amina</b><span>Cuttings</span><span>Sunday</span></div></div></div></div>
+        <div class="win pop qbox box amber" id="qbox"><div class="face"><div class="pad"><div class="q">Press the button “Send”?</div><div class="left"><i></i></div><div class="go"><span id="qleft">Cancels in 60 s</span><button class="wbtn" type="button" id="qno">Cancel</button><button class="wbtn main" type="button" id="qyes">Allow</button></div></div></div></div>
+      </div></div>
+      <button class="btn" id="askagain" type="button" hidden>Ask me again</button>
+    </div>
+  </div>
+</section>
+
+<section id="leaves">
+  <div class="wrap cols">
+    <div style="grid-column:1/7">
+      <div class="scene"><div class="world sheets" data-rx="14" data-ry="26">
+        <div class="sheet a"><div class="name">Your screen</div><div class="f">amina@example.com</div><div class="f">a secret word</div><div class="f">Sign in</div></div>
+        <div class="sheet b"><div class="name">Password boxes are painted over</div><div class="f"></div><div class="f paint" id="paint"></div><div class="f"></div></div>
+        <div class="sheet c"><div class="name">The picture that is sent</div><div class="f">amina@example.com</div><div class="f paint"></div><div class="f">Sign in</div></div>
+      </div></div>
+    </div>
+    <div style="grid-column:7/13">
+      <h2>What leaves your PC</h2>
+      <p class="lead">Only while a task runs, and only to the company you picked. That company bills you for what you use.</p>
+      <div class="lists">
+        <div><h3>Sent to that company</h3><ul><li>Pictures of your screen, or of one app if you choose that</li><li>The text and buttons of the app it works in</li><li>Your request, and your voice if that company turns it into text</li></ul></div>
+        <div><h3>Stays with you</h3><ul><li>Your API key, in Windows Credential Manager</li><li>Your settings and a log of errors, in <code>.agentico</code> in your user folder</li><li>Passwords, if the app marks the box as a password box</li></ul></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="problems">
+  <div class="wrap cols">
+    <div style="grid-column:1/6" class="stick"><h2>When something goes wrong</h2><p class="lead">Agentico tells you why it stopped. Here is what to do next.</p></div>
+    <div style="grid-column:6/13" id="faq">
+      <details><summary>It says it is done, but nothing changed<svg aria-hidden="true"><use href="#chev"/></svg></summary><p>You were in Dry run, which only shows the steps. Press Do it when it offers, or choose Background in the panel.</p></details>
+      <details><summary>“Another program already uses Ctrl+Shift+Space”<svg aria-hidden="true"><use href="#chev"/></svg></summary><p>Open Settings, click the box under “Keys to hold” and press other keys. They work after you save.</p></details>
+      <details><summary>A message about quota or connection<svg aria-hidden="true"><use href="#chev"/></svg></summary><p>The company that does the thinking did not answer, or your key reached its limit. Free keys allow only a few calls a minute, so wait a minute and ask again.</p></details>
+      <details><summary>“This needed a real key press”<svg aria-hidden="true"><use href="#chev"/></svg></summary><p>Background cannot press real keys in that app. Allow Drive in Settings, choose Drive and ask again.</p></details>
+      <details><summary>“Windows does not let me use that app”<svg aria-hidden="true"><use href="#chev"/></svg></summary><p>The app is probably running as administrator, and Windows keeps those out of reach. Close it and open it normally.</p></details>
+      <details><summary>It does nothing while the PC is locked<svg aria-hidden="true"><use href="#chev"/></svg></summary><p>Windows shows nothing to any program while the screen is locked. Unlock the PC and ask again.</p></details>
+      <details><summary>It asks before pressing Clear in the calculator<svg aria-hidden="true"><use href="#chev"/></svg></summary><p>It treats clearing like deleting, so it checks with you. Press Allow.</p></details>
+      <details><summary>How do I remove Agentico?<svg aria-hidden="true"><use href="#chev"/></svg></summary><ol><li>In Settings, choose “Delete the saved key”.</li><li>Right-click the arrow near the clock and choose Quit.</li><li>Delete its Start menu shortcut, its folder, and <code>.agentico</code> in your user folder.</li></ol></details>
+    </div>
+  </div>
+</section>
+
+<section id="end">
+  <div class="wrap cols">
+    <div style="grid-column:1/9"><h2>Hold the keys and ask</h2><p class="lead">Start with something small that you can check at a glance.</p><div class="hero-act"><a class="btn main" href="#install">Install Agentico</a><a class="btn" href="https://github.com/louailou123/Agentico">See it on GitHub</a></div></div>
+    <div style="grid-column:9/13"><div class="home" id="home2"></div></div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap"><p>MIT licence. The engine comes from <a href="https://github.com/walidboulanouar/freefall">Freefall</a>, also MIT.</p><a href="#top">Back to the top</a></div></footer>
+
+<canvas id="gl" aria-hidden="true"></canvas>
+<svg id="flat" aria-hidden="true" viewBox="0 0 1 1"><path d="M0 0 .94 .42 .55 .55 .42 .94Z" stroke-linejoin="round"/></svg>
+<div id="ring" aria-hidden="true"></div>
+<div id="tag" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><span class="dots"><i></i><i></i><i></i></span><span class="t"></span></div>
+<svg id="mouse" aria-hidden="true" viewBox="0 0 26 26"><path d="M3 2v18l4.6-4.3 3 7 3.3-1.4-3-6.8h6.4z" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/></svg>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k;
+const root = document.documentElement;
+let still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ------------------------------------------------------------------ parts drawn once */
+const WEB = `<div class="face"><div class="bar"><span>battlefield 1 - YouTube</span><svg aria-hidden="true"><use href="#wincaps"/></svg></div>
+  <div class="url"><div>www.youtube.com/results?search_query=battlefield+1</div></div>
+  <div class="results">${[["BATTLEFIELD 1 gameplay walkthrough, full game", "4:06:24"], ["Battlefield 1, all war stories", "2:47:30"], ["The real places of Battlefield 1", "45:19"]]
+    .map(([t, d]) => `<div class="hitrow"><div class="thumb"><svg aria-hidden="true"><use href="#film"/></svg></div><div><strong>${t}</strong><small>${d}</small></div></div>`).join("")}
+  <div class="player"><svg aria-hidden="true"><use href="#film"/></svg><div class="time"></div></div></div></div>`;
+for (const el of [$("#hero-web"), $("#web")]) el.innerHTML = WEB;
+
+function layers(el, n, step, tag, cls) { // thickness: the same shape, stacked
+  for (let i = n; i >= 1; i--) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    e.style.transform = `translateZ(${-i * step}px)`;
+    el.insertBefore(e, el.lastElementChild);
+  }
+}
+for (const w of $$(".win")) layers(w, 4, 2.2, "div", "edge");
+layers($("#desk > .wall").parentElement.appendChild(document.createElement("div")), 0, 0, "i");
+{ // the monitor
+  const desk = $("#desk");
+  desk.lastElementChild.remove();
+  for (let i = 8; i >= 1; i--) {
+    const e = document.createElement("div");
+    e.className = "edge"; e.style.transform = `translateZ(${-i * 2.4}px)`;
+    desk.insertBefore(e, $(".wall", desk));
+  }
+}
+for (const k of $$(".key")) layers(k, k.closest(".esc") ? 24 : 13, 2, "i");
+$("#calc .pads").innerHTML = ["%", "CE", "C", "⌫", "1/x", "x²", "√", "÷", 7, 8, 9, "×", 4, 5, 6, "−", 1, 2, 3, "+", "±", 0, ",", "="].map((k) => `<span data-k="${k}">${k}</span>`).join("");
+const TILES = ["Open the folder", "Sort by date", "Select the photos", "Copy them", "Open Backup", "Paste them", "Check the number", "Close Backup", "Say what it did"];
+$("#tiles").innerHTML = TILES.map((t) => `<div class="tile">${t}</div>`).join("");
+
+/* ------------------------------------------------------------------ the arrow, in WebGL */
+const VERTS = [[0, 0], [0.94, 0.42], [0.55, 0.55], [0.42, 0.94]]; // theme.pointer_path
+
+function outline(d, N = 16) {
+  const out = [], unit = (x, y) => { const l = Math.hypot(x, y); return [x / l, y / l]; };
+  for (let i = 0; i < 4; i++) {
+    const a = VERTS[(i + 3) % 4], b = VERTS[i], c = VERTS[(i + 1) % 4];
+    const e1 = unit(b[0] - a[0], b[1] - a[1]), e2 = unit(c[0] - b[0], c[1] - b[1]);
+    const n1 = [e1[1], -e1[0]], n2 = [e2[1], -e2[0]], convex = e1[0] * e2[1] - e1[1] * e2[0] > 0, round = convex === d > 0;
+    const dot = 1 + n1[0] * n2[0] + n1[1] * n2[1], miter = [(n1[0] + n2[0]) / dot, (n1[1] + n2[1]) / dot];
+    const a1 = Math.atan2(n1[1], n1[0]); let turn = Math.atan2(n2[1], n2[0]) - a1;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    for (let k = 0; k <= N; k++) {
+      const t = a1 + (turn * k) / N, dir = [Math.cos(t), Math.sin(t)], o = round ? dir : miter;
+      out.push({ x: b[0] + o[0] * d, y: b[1] + o[1] * d, nx: dir[0], ny: dir[1] });
+    }
+  }
+  return out;
+}
+
+function arrowMesh() {
+  const data = [], put = (p, z, nx, ny, nz, m) => data.push(p.x, p.y, z, nx, ny, nz, m);
+  const cache = {}, at = (d) => (cache[d] ||= outline(d));
+  // profile: [offset, z, normal outwards, normal up, material]
+  const strip = (profile) => {
+    for (let j = 0; j + 1 < profile.length; j++) {
+      const A = profile[j], B = profile[j + 1], a = at(A[0]), b = at(B[0]);
+      for (let i = 0; i < a.length; i++) {
+        const i2 = (i + 1) % a.length, v = (P, L, q) => put(L[q], P[1], L[q].nx * P[2], L[q].ny * P[2], P[3], A[4]);
+        v(A, a, i); v(B, b, i); v(B, b, i2); v(A, a, i); v(B, b, i2); v(A, a, i2);
+      }
+    }
+  };
+  const cap = (d, z, m) => {
+    const l = at(d), c = { x: 0.3, y: 0.3 };
+    for (let i = 0; i < l.length; i++) { put(c, z, 0, 0, 1, m); put(l[i], z, 0, 0, 1, m); put(l[(i + 1) % l.length], z, 0, 0, 1, m); }
+  };
+  const bend = (off, z, r, m, inwards, K = 5) => Array.from({ length: K + 1 }, (_, j) => {
+    const t = (j / K) * (Math.PI / 2), s = inwards ? -1 : 1;
+    return inwards ? [off + r - r * Math.sin(t), z - r + r * Math.cos(t), s * Math.sin(t), Math.cos(t), m] : [off - r + r * Math.cos(t), z - r + r * Math.sin(t), Math.cos(t), Math.sin(t), m];
+  });
+  strip([[0.13, -0.13, 1, 0, 0], [0.13, 0, 1, 0, 0]]); // metal edge
+  strip([...bend(0.13, 0.03, 0.03, 1)]); cap(0.1, 0.03, 1); // white enamel
+  strip([[0.055, 0.02, 1, 0, 2], ...bend(0.055, 0.09, 0.022, 2)]); // the fuchsia rim
+  strip([[0.033, 0.09, 0, 1, 2], [-0.028, 0.09, 0, 1, 2]]);
+  strip([...bend(-0.05, 0.09, 0.022, 2, true), [-0.05, 0.02, -1, 0, 2]]);
+  cap(-0.045, 0, 3); // the middle: white and low when it only shows, fuchsia and high when it acts
+  return new Float32Array(data);
+}
+
+const VS = `#version 300 es
+in vec3 p; in vec3 n; in float m; uniform vec2 uView, uPos; uniform float uSize, uFlip, uInner; uniform mat3 uR; out vec3 vN; flat out float vM;
+void main(){ vec3 q=p; if(m>2.5) q.z+=uInner; q.x*=uFlip; vec3 k=n; k.x*=uFlip; vec3 r=uR*q*uSize; float D=uSize*3.2, w=D/(D-r.z);
+ vec2 c=(uPos+r.xy*w)/uView*2.-1.; gl_Position=vec4(c.x,-c.y,-r.z/4000.,1.); vN=uR*k; vM=m; }`;
+const FS = `#version 300 es
+precision highp float; in vec3 vN; flat in float vM; uniform float uFill, uAsk; out vec4 o;
+vec3 env(vec3 r){ float up=-r.y; vec3 c=mix(vec3(.20,.23,.27),vec3(.90,.95,1.),smoothstep(-.45,.6,up));
+ float box=smoothstep(0.,.10,.40-abs(r.x+.30))*smoothstep(0.,.10,.26-abs(up-.50)); float strip=smoothstep(0.,.05,.07-abs(r.x-.55))*smoothstep(0.,.2,.6-abs(up)); return c+box*1.9+strip*.9; }
+void main(){ vec3 N=normalize(vN); if(N.z<0.) N.z=max(N.z,-.2); vec3 V=vec3(0.,0.,1.), L=normalize(vec3(-.42,-.66,.78)), R=reflect(-V,N), H=normalize(L+V);
+ vec3 agent=mix(vec3(.72,.065,.37),vec3(.60,.36,.02),uAsk), white=vec3(.97,.98,.99);
+ vec3 a = vM<.5?vec3(.62,.66,.70) : vM<1.5?white : vM<2.5?agent : mix(white,agent,uFill);
+ float nl=max(dot(N,L),0.), f=.045+.955*pow(1.-max(N.z,0.),5.);
+ float k = vM<1.5 ? 0. : vM<2.5 ? 1. : uFill;
+ vec3 c = vM<.5 ? env(R)*a*.95+a*nl*.25 : a*mix(.50+.66*nl,.36+.62*nl,k)+env(R)*f*mix(.85,.55,k)+vec3(pow(max(dot(N,H),0.),90.)*.5);
+ o=vec4(clamp(c,0.,1.),1.); }`;
+const SVS = `#version 300 es
+in vec2 c; uniform vec2 uView, uMid; uniform float uHalf; out vec2 px;
+void main(){ px=uMid+c*uHalf; vec2 q=px/uView*2.-1.; gl_Position=vec4(q.x,-q.y,.99,1.); }`;
+const SFS = `#version 300 es
+precision highp float; in vec2 px; uniform vec2 uPos; uniform mat2 uInv; uniform float uSize, uBlur, uDark; out vec4 o;
+float poly(vec2 p){ vec2 v[4]=vec2[4](vec2(0.),vec2(.94,.42),vec2(.55,.55),vec2(.42,.94)); float d=dot(p-v[0],p-v[0]), s=1.;
+ for(int i=0,j=3;i<4;j=i,i++){ vec2 e=v[j]-v[i], w=p-v[i], b=w-e*clamp(dot(w,e)/dot(e,e),0.,1.); d=min(d,dot(b,b));
+  bvec3 c=bvec3(p.y>=v[i].y,p.y<v[j].y,e.x*w.y>e.y*w.x); if(all(c)||all(not(c))) s*=-1.; } return s*sqrt(d); }
+void main(){ vec2 l=uInv*((px-uPos)/uSize); float d=poly(l)-.12; float a=uDark*(1.-smoothstep(-uBlur,uBlur,d)); o=vec4(vec3(.06,.08,.10)*a,a); }`;
+
+const pilot = (() => {
+  const cv = $("#gl"), flat = $("#flat"), tagEl = $("#tag"), ring = $("#ring"), mouse = $("#mouse");
+  let gl = null, main, shade, count = 0;
+  const program = (vs, fs, attrs) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); }
+    attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "shader");
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+    return { p, u };
+  };
+  const vao = (data, parts) => {
+    const v = gl.createVertexArray(); gl.bindVertexArray(v);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const stride = parts.reduce((a, b) => a + b, 0) * 4; let at = 0;
+    parts.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, at); at += n * 4; });
+    return v;
+  };
+  const setup = () => {
+    gl = cv.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true });
+    if (!gl) throw new Error("no WebGL");
+    const mesh = arrowMesh(); count = mesh.length / 7;
+    main = program(VS, FS, ["p", "n", "m"]); main.v = vao(mesh, [3, 3, 1]);
+    shade = program(SVS, SFS, ["c"]); shade.v = vao(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), [2]);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  };
+  try { setup(); } catch { gl = null; cv.style.display = "none"; flat.style.display = "block"; }
+  cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl = null; });
+  cv.addEventListener("webglcontextrestored", () => { try { setup(); seen = ""; } catch { gl = null; } });
+
+  const S = { x: innerWidth * 0.8, y: -340, size: 300, lift: 1, rx: 0.5, ry: -0.5, rz: 0, vx: 0, vy: 0, fill: 1, fillTo: 1, ask: 0, askTo: 0, flip: 1, press: 0, goal: null, fly: null, drive: false };
+  const pointer = { x: 0, y: 0 };
+  let seen = "", tagW = 0, tagH = 0, done = null;
+  const small = () => (innerWidth < 700 ? 40 : 56);
+  const ease = (k) => (k < 0.5 ? 8 * k ** 4 : 1 - (-2 * k + 2) ** 4 / 2);
+
+  function where(g) {
+    const r = g.el.getBoundingClientRect();
+    return { x: r.left + r.width * g.fx, y: r.top + r.height * g.fy, size: g.home ? r.width * 0.86 : small() };
+  }
+  function place(g, w = where(g)) { // near the right edge the arrow is mirrored, as in the app
+    const room = innerWidth - w.x - w.size * 0.7;
+    S.flip = !g.home && room < Math.min(tagW || 180, 200) && w.x > innerWidth / 2 ? -1 : 1;
+  }
+  function land() { const f = done; done = null; S.fly = null; if (f) f(); }
+
+  function frame(now, dt) {
+    const g = S.goal; if (!g) return;
+    const to = where(g); let x, y, size, lift = g.home ? 0.55 : 0;
+    if (S.fly) {
+      const f = S.fly, k = clamp((now - f.t) / f.dur, 0, 1), e = ease(k), d = Math.hypot(to.x - f.x, to.y - f.y);
+      const cx = (f.x + to.x) / 2 + (to.y - f.y) * 0.16, cy = (f.y + to.y) / 2 - Math.abs(to.x - f.x) * 0.16 - d * 0.05;
+      x = (1 - e) ** 2 * f.x + 2 * (1 - e) * e * cx + e * e * to.x; y = (1 - e) ** 2 * f.y + 2 * (1 - e) * e * cy + e * e * to.y;
+      size = mix(f.size, to.size, e); lift = mix(f.lift, lift, e) + Math.sin(Math.PI * k) * clamp(d / 600, 0.3, 1);
+      if (k >= 1) { S.lift = lift; land(); }
+    } else { ({ x, y, size } = to); place(g, to); }
+    const soft = 1 - Math.exp(-dt / 70), vx = S.fly ? (x - S.x) / dt : 0, vy = S.fly ? (y - S.y) / dt : 0;
+    S.vx += (vx - S.vx) * soft; S.vy += (vy - S.vy) * soft;
+    S.x = x; S.y = y; S.size = size; S.lift = lift;
+    const sway = g.home && !still ? 1 : 0;
+    const rx = (g.home ? 0.62 : 0.42) + sway * (Math.sin(now * 0.0011) * 0.07 - pointer.y * 0.22) - clamp(S.vy * 0.22, -0.5, 0.5) - S.press * 0.34;
+    const ry = (g.home ? -0.58 : -0.42) + sway * (Math.cos(now * 0.0008) * 0.1 + pointer.x * 0.3) + clamp(S.vx * 0.26, -0.75, 0.75) + S.press * 0.3;
+    const rz = clamp(S.vx * 0.16, -0.5, 0.5), turn = still ? 1 : 1 - Math.exp(-dt / 85);
+    S.rx += (rx - S.rx) * turn; S.ry += (ry - S.ry) * turn; S.rz += (rz - S.rz) * turn;
+    const tint = still ? 1 : 1 - Math.exp(-dt / 60);
+    S.fill += (S.fillTo - S.fill) * tint; S.ask += (S.askTo - S.ask) * tint;
+    draw(); label();
+  }
+
+  function draw() {
+    const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+    const key = [S.x, S.y, S.size, S.lift * 40, S.rx * 200, S.ry * 200, S.rz * 200, S.fill * 60, S.ask * 60, S.press * 60, S.flip, W, H].map((v) => Math.round(v * 4)).join();
+    if (key === seen) return;
+    seen = key;
+    if (!gl) {
+      flat.style.transform = `translate(${S.x}px,${S.y}px) scale(${(S.size / 100) * S.flip},${S.size / 100})`;
+      const p = flat.firstElementChild; p.setAttribute("fill", S.fillTo ? "#b8125f" : "#fff"); p.setAttribute("stroke", "#b8125f"); p.setAttribute("stroke-width", ".1");
+      return;
+    }
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const size = S.size * (1 + 0.16 * Math.max(0, S.lift - 0.55)) * (1 - 0.1 * S.press);
+    if (S.x < -size * 2 || S.y < -size * 2 || S.x > W + size * 2 || S.y > H + size * 2) return;
+    const a = [Math.cos(S.rx), Math.sin(S.rx)], b = [Math.cos(S.ry), Math.sin(S.ry)], c = [Math.cos(S.rz), Math.sin(S.rz)];
+    const m = [ // Rx * Ry * Rz, by rows
+      [b[0] * c[0], -b[0] * c[1], b[1]],
+      [a[0] * c[1] + a[1] * b[1] * c[0], a[0] * c[0] - a[1] * b[1] * c[1], -a[1] * b[0]],
+      [a[1] * c[1] - a[0] * b[1] * c[0], a[1] * c[0] + a[0] * b[1] * c[1], a[0] * b[0]],
+    ];
+    const s00 = m[0][0] * S.flip, s10 = m[1][0] * S.flip, s01 = m[0][1], s11 = m[1][1], det = s00 * s11 - s01 * s10;
+    gl.disable(gl.DEPTH_TEST); gl.useProgram(shade.p); gl.bindVertexArray(shade.v);
+    const u = shade.u, sx = S.x + size * (0.07 + 0.2 * S.lift), sy = S.y + size * (0.11 + 0.36 * S.lift);
+    gl.uniform2f(u.uView, W, H); gl.uniform2f(u.uPos, sx, sy); gl.uniform2f(u.uMid, sx + 0.45 * size * S.flip, sy + 0.45 * size); gl.uniform1f(u.uHalf, size * 1.35);
+    gl.uniform1f(u.uSize, size); gl.uniform1f(u.uBlur, 0.07 + 0.17 * S.lift); gl.uniform1f(u.uDark, 0.46 - 0.16 * Math.min(S.lift, 1));
+    gl.uniformMatrix2fv(u.uInv, false, [s11 / det, -s10 / det, -s01 / det, s00 / det]);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.DEPTH_TEST); gl.useProgram(main.p); gl.bindVertexArray(main.v);
+    const q = main.u;
+    gl.uniform2f(q.uView, W, H); gl.uniform2f(q.uPos, S.x, S.y); gl.uniform1f(q.uSize, size); gl.uniform1f(q.uFlip, S.flip);
+    gl.uniform1f(q.uInner, mix(0.034, size < 120 ? 0.0905 : 0.082, S.fill)); gl.uniform1f(q.uFill, S.fill); gl.uniform1f(q.uAsk, S.ask);
+    gl.uniformMatrix3fv(q.uR, false, [m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]]);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+  }
+
+  function label() {
+    const home = S.goal.home, k = home ? [0.6, 0.86] : [0.62, 0.92];
+    let x = S.x + S.size * k[0] * S.flip - (S.flip < 0 ? tagW : 0), y = S.y + S.size * k[1];
+    const edge = home ? Math.max(20, (innerWidth - 1240) / 2 > 80 ? (innerWidth - 1240) / 2 : innerWidth * 0.05) : 12;
+    x = clamp(x, edge, Math.max(edge, innerWidth - tagW - edge));
+    tagEl.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+    if (S.drive) mouse.style.transform = `translate3d(${(S.x - 17).toFixed(1)}px,${(S.y - 19).toFixed(1)}px,0)`;
+  }
+
+  return {
+    S, pointer, frame,
+    hollow(on) { S.fillTo = on ? 0 : 1; },
+    ask(on) { S.askTo = on ? 1 : 0; },
+    drive(on) { S.drive = on; mouse.classList.toggle("on", on); },
+    tag(text, kind = "") {
+      const hollowNow = !S.fillTo && !kind;
+      tagEl.className = `${kind || (hollowNow ? "show" : "")} ${S.goal?.home ? "big" : ""}`;
+      $(".t", tagEl).textContent = text || "";
+      tagW = tagEl.offsetWidth; tagH = tagEl.offsetHeight;
+      if (S.goal && !S.fly) place(S.goal);
+      tagEl.classList.toggle("on", Boolean(text) || kind === "think");
+      seen = "";
+    },
+    fly(el, { fx = 0.5, fy = 0.5, home = false } = {}) {
+      return new Promise((ok) => {
+        if (done) done();
+        const g = { el, fx, fy, home };
+        S.goal = g; place(g);
+        const to = where(g), d = Math.hypot(to.x - S.x, to.y - S.y);
+        done = ok;
+        if (still || document.hidden) { S.fly = null; const f = done; done = null; frame(performance.now(), 16); f(); return; }
+        S.fly = { t: performance.now(), dur: clamp(360 + d * 0.5, 420, 1050), x: S.x, y: S.y, size: S.size, lift: S.lift };
+      });
+    },
+    press() {
+      const el = S.goal?.el;
+      if (el && !still) { el.classList.remove("hit"); void el.offsetWidth; el.classList.add("hit"); }
+      if (still) return;
+      const t0 = performance.now();
+      (function step(t) { const k = clamp((t - t0) / 210, 0, 1); S.press = Math.sin(Math.PI * k ** 0.7); if (k < 1) requestAnimationFrame(step); else S.press = 0; })(t0);
+      ring.animate([{ transform: `translate(${S.x}px,${S.y}px) scale(.2)`, opacity: 1 }, { transform: `translate(${S.x}px,${S.y}px) scale(1.25)`, opacity: 0 }], { duration: 420, easing: "cubic-bezier(.23,1,.32,1)" });
+    },
+  };
+})();
+
+/* ------------------------------------------------------------------ worlds that lean towards the pointer */
+const worlds = $$(".world").map((el) => {
+  const w = { el, rx: +el.dataset.rx, ry: +el.dataset.ry, x: 0, y: 0, on: false };
+  w.x = w.rx; w.y = w.ry; return w;
+});
+const seeWorlds = new IntersectionObserver((es) => es.forEach((e) => { worlds.find((w) => w.el === e.target).on = e.isIntersecting; }), { rootMargin: "80px" });
+worlds.forEach((w) => seeWorlds.observe(w.el));
+const world = (id) => worlds.find((w) => w.el.id === id);
+addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") { pilot.pointer.x = (e.clientX / innerWidth) * 2 - 1; pilot.pointer.y = (e.clientY / innerHeight) * 2 - 1; } }, { passive: true });
+
+let last = performance.now();
+function tick(now) {
+  const dt = clamp(now - last, 1, 50), k = still ? 1 : 1 - Math.exp(-dt / 160), calm = innerWidth < 700 ? 0.45 : 1; last = now;
+  for (const w of worlds) {
+    if (!w.on) continue;
+    const tx = w.rx * calm - (still ? 0 : pilot.pointer.y * 2.5), ty = w.ry * calm + (still ? 0 : pilot.pointer.x * 4.5);
+    if (Math.abs(tx - w.x) + Math.abs(ty - w.y) < 0.01 && w.set) continue;
+    w.x += (tx - w.x) * k; w.y += (ty - w.y) * k; w.set = true;
+    w.el.style.transform = `rotateX(${w.x.toFixed(3)}deg) rotateY(${w.y.toFixed(3)}deg)`;
+  }
+  pilot.frame(now, dt);
+  requestAnimationFrame(tick);
+}
+
+/* ------------------------------------------------------------------ one demonstration at a time */
+const OVER = Symbol("over");
+let run = null;
+function begin(script) {
+  if (run) run.dead = true;
+  const r = { dead: false }; run = r;
+  const live = (v) => { if (r.dead) throw OVER; return v; };
+  const a = {
+    sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)).then(live),
+    fly: (el, o) => { live(); return pilot.fly(typeof el === "string" ? $(el) : el, o).then(live); },
+    async press() { live(); pilot.press(); await a.sleep(170); },
+    tag: (t, kind) => { live(); pilot.tag(t, kind); },
+    async type(el, text, ms = 42) { live(); if (still) { el.textContent = text; return; } for (let i = 1; i <= text.length; i++) { el.textContent = text.slice(0, i); await a.sleep(ms); } },
+    live,
+  };
+  pilot.ask(false); pilot.drive(false);
+  Promise.resolve(script(a)).catch((e) => { if (e !== OVER) throw e; });
+  return r;
+}
+const say = (t) => { $("#say").textContent = t; };
+
+/* first screen ------------------------------------------------------- */
+const talk = $("#talk"), heroWeb = $("#hero-web"), WISH = "go to youtube and run a battlefield 1 video";
+async function hero(a, first) {
+  pilot.hollow(false); pilot.tag(""); heroWeb.classList.remove("on", "playing"); talk.classList.remove("down");
+  await a.fly("#home", { fx: 0.12, fy: 0.06, home: true });
+  a.tag("Press and hold the keys");
+  if (first && !still) { await a.sleep(1100); talk.classList.add("down"); await a.sleep(200); talk.classList.remove("down"); }
+}
+let holding = 0;
+function hold() {
+  if (holding) return;
+  holding = performance.now(); talk.classList.add("down");
+  begin(async (a) => {
+    pilot.hollow(false); heroWeb.classList.remove("on", "playing"); pilot.tag("");
+    const there = a.fly("#home", { fx: 0.12, fy: 0.06, home: true });
+    a.tag("Listening", "listen"); await there;
+  });
+}
+function release(ok = true) {
+  if (!holding) return;
+  const held = performance.now() - holding; holding = 0;
+  if (!ok) { begin(hero); return; }
+  begin(async (a) => {
+    if (held < 900) await a.sleep(900 - held); // a tap works too
+    talk.classList.remove("down");
+    a.tag(`“${WISH}”`, "say"); await a.sleep(1900);
+    a.tag("", "think"); await a.sleep(800);
+    a.tag("Open https://www.youtube.com/results?search_q…"); heroWeb.classList.add("on"); await a.sleep(250);
+    await a.fly($(".thumb", heroWeb), { fx: 0.55, fy: 0.5 }); a.tag("Press BATTLEFIELD 1 gameplay walkthrough"); await a.sleep(900);
+    await a.press(); heroWeb.classList.add("playing"); await a.sleep(650);
+    await a.fly($(".player", heroWeb), { fx: 0.5, fy: 0.62 }); a.tag("Opened the Battlefield 1 gameplay video."); say("Opened the Battlefield 1 gameplay video."); await a.sleep(6500);
+    await hero(a);
+  });
+}
+talk.addEventListener("pointerdown", (e) => { if (e.button) return; try { talk.setPointerCapture(e.pointerId); } catch {} hold(); });
+talk.addEventListener("pointerup", () => release());
+talk.addEventListener("pointercancel", () => release(false));
+talk.addEventListener("contextmenu", (e) => e.preventDefault());
+talk.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) hold(); } });
+talk.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); release(); } });
+talk.addEventListener("blur", () => release(false));
+
+/* install ------------------------------------------------------------ */
+async function install(a) { pilot.hollow(false); pilot.tag(""); await a.fly("#copy", { fx: 0.62, fy: 0.84 }); a.tag("Copy this"); }
+$("#copy").addEventListener("click", async () => {
+  const text = $("#cmd").textContent; let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch { // a file opened from disk may not use the clipboard
+    const t = document.createElement("textarea"); t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove();
+  }
+  const out = $("#termout"); out.textContent = "";
+  begin(async (a) => {
+    pilot.hollow(false); await a.fly("#copy", { fx: 0.62, fy: 0.84 });
+    if (!ok) { a.tag("Select the command and press Ctrl+C"); return; }
+    a.tag("Copied. Now paste it in your terminal"); await a.sleep(900);
+    for (const line of ["Making the Python environment", "Installing Agentico (about 400 MB the first time)", "Done. Open Agentico from the Start menu."]) { out.textContent += `${line}\n`; await a.sleep(900); }
+  });
+});
+
+/* set up ------------------------------------------------------------- */
+const cards = $$(".card"), about = $("#about"); let card = 0;
+const KEYS = { openai: ["OpenAI", "https://platform.openai.com/api-keys", true], anthropic: ["Anthropic", "https://platform.claude.com/settings/keys"], gemini: ["Google Gemini", "https://aistudio.google.com/apikey", true], openrouter: ["OpenRouter", "https://openrouter.ai/settings/keys"] };
+function aboutCard() {
+  const v = KEYS[$("#vendor input:checked").value];
+  about.innerHTML = [
+    "<h3>Meet the two arrows</h3><p>A hollow arrow only shows a step. A filled arrow does it. That difference is the same everywhere in the app.</p>",
+    v ? `<h3>${v[0]}</h3><p>You need an API key: <a href="${v[1]}">get one from ${v[0]}</a> and paste it on this page of the app. Never share it.</p><p>${v[2] ? "It also turns your speech into text." : "To talk, also download the speech model in Settings (250 MB)."}</p>` : "<h3>Demo</h3><p>No key needed. It points at one thing on your screen and stops there, so you can see how it looks.</p>",
+    "<h3>You agree before anything is sent</h3><p>The app lists what the company will receive. Nothing on your screen is captured before you press I agree.</p>",
+    "<h3>Nothing can go wrong yet</h3><p>Agentico starts in Dry run. Your first request only shows what it would do.</p>",
+  ][card];
+}
+function deal(n) {
+  card = clamp(n, 0, 3);
+  cards.forEach((c, i) => {
+    const d = i - card;
+    c.style.transform = d < 0 ? "translate3d(-46%, 30px, 190px) rotateY(58deg)" : `translate3d(${d * 11}%, ${d * -15}px, ${d * -130}px)`;
+    c.style.opacity = d < 0 ? 0 : 1; c.style.visibility = d < 0 ? "hidden" : "visible"; c.style.transitionDelay = d < 0 ? "0s, 120ms, 420ms" : "0s";
+    c.inert = d !== 0;
+  });
+  aboutCard();
+}
+async function setup(a) {
+  pilot.hollow(false); pilot.tag("");
+  const b = $(".row .main", cards[card]); await a.sleep(card ? 420 : 0); await a.fly(b, { fx: 0.7, fy: 0.84 }); a.tag(["Start here", "Continue", "Read it first, then agree", "Then make a request"][card]);
+}
+$("#deck").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-go]"); if (!b) return;
+  const n = +b.dataset.go;
+  if (n > 3) { $("#request").scrollIntoView(); return; }
+  deal(n); begin(setup); if (e.detail === 0) $(".row .main", cards[card]).focus({ preventScroll: true });
+});
+$("#vendor").addEventListener("change", aboutCard);
+deal(0);
+
+/* first request ------------------------------------------------------ */
+const ASKS = {
+  calc: { text: "open the calculator and compute 908 minus 251", win: "#calc", steps: ["Open Calculator", "Type 908-251="], done: "The calculation 908 minus 251 equals 657." },
+  web: { text: WISH, win: "#web", steps: ["Open https://www.youtube.com/results?search_q…"], done: "Opened the Battlefield 1 gameplay video." },
+  wiki: { text: "open wikipedia and show me the article about Battlefield 1", win: "#wiki", steps: ["Open https://en.wikipedia.org/wiki/Battlefield_1"], done: "The Wikipedia article for Battlefield 1 is open." },
+};
+let asked = "calc", closing = 0;
+const desk = $("#desk"), panel = $("#panel"), offer = $("#offer");
+function modeShown(real) {
+  $$("#seg span").forEach((s, i) => s.classList.toggle("is", i === (real ? 1 : 0)));
+  $("#segnote").textContent = real ? "Works in the app you were using while you keep your mouse and keyboard." : "Shows each step and where it would act. Changes nothing.";
+}
+function clearDesk() {
+  clearInterval(closing); for (const s of ["#calc", "#web", "#wiki"]) $(s).classList.remove("on", "playing");
+  offer.classList.remove("on"); offer.inert = true; $("#calc small").textContent = ""; $("#calc .show b").textContent = "0";
+}
+function choose(key) { asked = key; $$(".try button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.ask === key)); $("#askbox").textContent = ASKS[key].text; }
+const openPanel = (on) => { panel.classList.toggle("on", on); panel.inert = !on; };
+async function request(a) {
+  pilot.hollow(false); pilot.tag(""); clearDesk(); openPanel(false); modeShown(false);
+  await a.fly("#tray", { fx: 0.5, fy: 0.45 }); a.tag("Click the arrow near the clock"); await a.sleep(1300);
+  await ready(a);
+}
+async function ready(a) { await a.press(); openPanel(true); await a.sleep(420); await a.fly("#start", { fx: 0.72, fy: 0.84 }); a.tag("Press Start"); }
+async function dry(a) {
+  const q = ASKS[asked]; say("");
+  clearDesk(); modeShown(false); await a.press(); openPanel(false); pilot.hollow(true); a.tag("", "think"); await a.sleep(900);
+  const spots = [[0.3, 0.3], [0.24, 0.46]];
+  for (const [i, s] of q.steps.entries()) { await a.fly(".wall", { fx: spots[i][0], fy: spots[i][1] }); a.tag(s); await a.sleep(1400); }
+  a.tag("That was a dry run. Nothing was changed."); say("That was a dry run. Nothing was changed. Press Do it to have it done.");
+  $(".q", offer).textContent = `That was a dry run. Nothing was changed.\nDo “${q.text}” now? Agentico then stays in Background mode.`;
+  offer.classList.add("on"); offer.inert = false;
+  countdown(offer, 45, "Closes", () => begin(request));
+  await a.sleep(1700); pilot.hollow(false); await a.fly("#doit", { fx: 0.72, fy: 0.84 }); a.tag("Happy with it? Press Do it");
+}
+async function real(a) {
+  const q = ASKS[asked], w = $(q.win); clearInterval(closing);
+  await a.press(); offer.classList.remove("on"); offer.inert = true; modeShown(true); pilot.hollow(false); a.tag("", "think"); await a.sleep(800);
+  const open = a.fly(".wall", { fx: 0.3, fy: 0.34 }); a.tag(q.steps[0]); await open; w.classList.add("on"); await a.sleep(800);
+  if (asked === "calc") {
+    const show = $("#calc .show b"); await a.fly(show, { fx: 0.62, fy: 0.8 }); a.tag(q.steps[1]);
+    let line = "", now = "";
+    for (const k of "908-251=") {
+      const pad = $(`#calc [data-k="${k === "-" ? "−" : k}"]`); pad.classList.add("lit"); setTimeout(() => pad.classList.remove("lit"), 170);
+      if (k === "-") { line = "908 −"; now = ""; show.textContent = "908"; } else if (k === "=") { line = "908 − 251 ="; show.textContent = "657"; } else { now += k; show.textContent = now; }
+      $("#calc small").textContent = line; await a.sleep(230);
+    }
+  } else if (asked === "web") {
+    await a.fly($(".thumb", w), { fx: 0.55, fy: 0.5 }); a.tag("Press BATTLEFIELD 1 gameplay walkthrough"); await a.sleep(800); await a.press(); w.classList.add("playing"); await a.sleep(600);
+  } else await a.fly($(".art b", w), { fx: 0.5, fy: 0.5 });
+  a.tag(q.done); say(q.done);
+}
+function countdown(box, seconds, word, end) {
+  clearInterval(closing); const t0 = performance.now(), bar = $(".left i", box), label = $(".go span", box);
+  const step = () => { const left = seconds - (performance.now() - t0) / 1000; if (left <= 0) { clearInterval(closing); end(); return; } label.textContent = `${word} in ${Math.ceil(left)} s`; bar.style.transform = `scaleX(${left / seconds})`; };
+  step(); closing = setInterval(step, 200);
+}
+$(".try").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; choose(b.dataset.ask); begin(async (a) => { clearDesk(); modeShown(false); pilot.hollow(false); pilot.tag(""); openPanel(true); await a.fly("#start", { fx: 0.72, fy: 0.84 }); a.tag("Press Start"); }); });
+$("#tray").addEventListener("click", () => { if (panel.classList.contains("on")) { openPanel(false); return; } begin(async (a) => { clearDesk(); modeShown(false); pilot.hollow(false); await ready(a); }); });
+$("#start").addEventListener("click", () => begin(dry));
+$("#doit").addEventListener("click", () => begin(real));
+$("#notnow").addEventListener("click", () => begin(request));
+choose("calc"); openPanel(false); offer.inert = true;
+
+/* modes -------------------------------------------------------------- */
+const stage = $("#layers"), form = $("#form"), LETTER = "Dear Amina,\n\nthank you for the photos of the garden. The roses on the left wall are doing better than mine. I will bring cuttings on Saturday, if the train is on time.\n\n";
+let mode = "dry", letterAt = 0;
+setInterval(() => { // you, typing your own letter
+  if (stage.dataset.mode !== "background" || !world("layers").on || document.hidden) return;
+  letterAt = still ? LETTER.length : letterAt >= LETTER.length ? letterAt : letterAt + 1;
+  $("#typed").textContent = LETTER.slice(0, letterAt);
+}, 75);
+$("#typed").textContent = "Dear Amina,\n\n";
+const FIELDS = [["#f1", "Karim Haddad"], ["#f2", "Oran"], ["#f3", "Baker"]];
+function cleanForm() { form.classList.remove("is-saved"); $("#ink").classList.remove("on"); for (const [f] of FIELDS) { $(f).textContent = ""; $(f).classList.remove("now"); } }
+const SCRIPTS = {
+  async dry(a) {
+    pilot.hollow(true);
+    for (const [f, v] of FIELDS) { await a.fly(f, { fx: 0.3, fy: 0.5 }); a.tag(`Type ${v}`); await a.sleep(850); }
+    await a.fly("#save", { fx: 0.78, fy: 0.8 }); a.tag("Press Save"); await a.sleep(1100); a.tag("That was a dry run. Nothing was changed.");
+  },
+  async background(a) { letterAt = 13; await a.sleep(500); await fill(a); },
+  async drive(a) { pilot.drive(true); await fill(a); pilot.drive(false); },
+  async guide(a) { pilot.hollow(false); for (const [f, v] of FIELDS) $(f).textContent = v; await a.fly("#save", { fx: 0.78, fy: 0.84 }); $("#ink").classList.add("on"); a.tag("Press Save. I only point at it.", "say"); },
+};
+async function fill(a) {
+  pilot.hollow(false);
+  for (const [f, v] of FIELDS) { const el = $(f); await a.fly(el, { fx: 0.3, fy: 0.5 }); a.tag(`Type ${v}`); el.classList.add("now"); await a.type(el, v, 55); await a.sleep(320); el.classList.remove("now"); }
+  await a.fly("#save", { fx: 0.78, fy: 0.8 }); a.tag("Press Save"); await a.sleep(500); await a.press(); form.classList.add("is-saved"); a.tag("Done");
+}
+function pickMode(m) {
+  mode = m; stage.dataset.mode = m; const w = world("layers"); w.ry = m === "background" ? -33 : -18; w.rx = m === "background" ? 11 : 7;
+  for (const b of $$(".tab")) { const on = b.dataset.mode === m; b.setAttribute("aria-expanded", on); $(`#${b.getAttribute("aria-controls")}`).classList.toggle("on", on); }
+}
+async function modes(a) { cleanForm(); pilot.tag(""); await SCRIPTS[mode](a); }
+$("#tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) { pickMode(b.dataset.mode); begin(modes); } });
+$("#save").addEventListener("click", () => { form.classList.add("is-saved"); if (mode === "guide") { $("#ink").classList.remove("on"); begin(async (a) => a.tag("That is it. You saved the contact.", "say")); } });
+let moved = 0;
+stage.addEventListener("pointermove", (e) => {
+  if (mode !== "drive" || !pilot.S.drive) { moved = 0; return; }
+  moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+  if (moved > 60) { moved = 0; begin(async (a) => { a.tag("You moved the mouse, so I stopped."); }); }
+});
+pickMode("dry");
+
+/* stop it ------------------------------------------------------------ */
+const tiles = $$(".tile"), again = $("#again"), escKey = $("#esc .key"); let lastEsc = -1e9;
+async function busy(a) {
+  again.hidden = true; pilot.hollow(false); pilot.tag("");
+  if (still) { await a.fly(tiles[0], { fx: 0.5, fy: 0.42 }); a.tag("Working. Press Esc twice"); return; }
+  for (;;) {
+    tiles.forEach((t) => t.classList.remove("ok"));
+    for (const t of tiles) { await a.fly(t, { fx: 0.5, fy: 0.42 }); a.tag("Working. Press Esc twice"); await a.sleep(260); await a.press(); t.classList.add("ok"); await a.sleep(420); }
+    await a.sleep(900);
+  }
+}
+function escape() {
+  const now = performance.now(); escKey.classList.add("down"); setTimeout(() => escKey.classList.remove("down"), 130);
+  if (now - lastEsc > 900) { lastEsc = now; return; }
+  lastEsc = -1e9; clearInterval(closing); openPanel(false); offer.classList.remove("on"); offer.inert = true;
+  if (active === "stop") again.hidden = false;
+  begin(async (a) => { a.tag("Stopped"); });
+}
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.repeat) { $(".jump").open = false; escape(); } });
+$("#esc").addEventListener("click", escape);
+again.addEventListener("click", () => begin(busy));
+
+/* amber -------------------------------------------------------------- */
+const qbox = $("#qbox"), mail = $("#mail"), sentBox = $("#sentbox"), askAgain = $("#askagain");
+async function amber(a) {
+  askAgain.hidden = true; mail.classList.remove("sent"); sentBox.classList.remove("on"); qbox.classList.remove("on"); qbox.inert = true; pilot.hollow(false); pilot.tag("");
+  await a.fly("#send", { fx: 0.78, fy: 0.8 }); await a.sleep(250); pilot.ask(true); a.tag("Waiting for your answer", "ask"); qbox.classList.add("on"); qbox.inert = false;
+  countdown(qbox, 60, "Cancels", () => answer(false));
+}
+function answer(yes) {
+  clearInterval(closing); qbox.classList.remove("on"); qbox.inert = true;
+  begin(async (a) => {
+    if (yes) { a.tag("Press Send"); await a.sleep(250); await a.press(); mail.classList.add("sent"); await a.sleep(260); sentBox.classList.add("on"); await a.sleep(420); const to = a.fly("#sentrow", { fx: 0.5, fy: 0.6 }); a.tag("The message is sent."); await to; } else a.tag("You said no, so I stopped.");
+    askAgain.hidden = false;
+  });
+}
+$("#qyes").addEventListener("click", () => answer(true)); $("#qno").addEventListener("click", () => answer(false)); askAgain.addEventListener("click", () => begin(amber)); qbox.inert = true;
+
+/* the rest ----------------------------------------------------------- */
+const SECTIONS = {
+  top: hero, install, setup, request, modes, stop: busy, amber,
+  async leaves(a) { pilot.hollow(false); pilot.tag(""); await a.fly("#paint", { fx: 0.4, fy: 0.5 }); a.tag("Nobody gets to see this"); },
+  async problems(a) { pilot.hollow(false); pilot.tag(""); const s = $("details[open] summary", $("#faq")) || $("#faq summary"); await a.fly(s, { fx: 0.95, fy: 0.42 }); if (!$("#faq details[open]")) a.tag("Open one"); },
+  async end(a) { pilot.hollow(false); pilot.tag(""); await a.fly("#home2", { fx: 0.12, fy: 0.06, home: true }); },
+};
+$("#faq").addEventListener("toggle", (e) => { if (e.target.open) { $$("#faq details").forEach((d) => { if (d !== e.target) d.open = false; }); if (active === "problems") begin(SECTIONS.problems); } }, true);
+
+let active = "", started = false;
+function enter(id) {
+  if (id === active) return;
+  active = id; clearInterval(closing);
+  for (const l of $$(".top nav a")) { if (l.hash === `#${id}`) l.setAttribute("aria-current", "true"); else l.removeAttribute("aria-current"); }
+  begin((a) => SECTIONS[id](a, !started)); started = true;
+}
+const middle = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) enter(e.target.id); }, { rootMargin: "-50% 0px -49% 0px" });
+
+const motion = $("#motion");
+function setMotion(off) { still = off; root.classList.toggle("still", off); motion.textContent = off ? "Start motion" : "Stop motion"; }
+motion.addEventListener("click", () => { setMotion(!still); const id = active; active = ""; enter(id); });
+setMotion(still);
+$(".jump").addEventListener("click", (e) => { if (e.target.closest("a")) $(".jump").open = false; });
+
+$$("main > section").forEach((s) => middle.observe(s));
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
