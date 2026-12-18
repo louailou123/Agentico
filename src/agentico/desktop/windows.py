@@ -181,6 +181,17 @@ def app_windows(app: App) -> list[Window]:
     return out
 
 
+def visible_windows() -> list[Window]:
+    """Every window on the screen, front first."""
+    out = []
+    for hwnd in _top_level():
+        if _shown(hwnd) and title(hwnd) and class_name(hwnd) not in SHELL:
+            r = rect_of(hwnd)
+            if r[2] - r[0] > 40 and r[3] - r[1] > 40:
+                out.append(Window(hwnd, r, class_name(hwnd), title(hwnd)))
+    return out
+
+
 def front_app() -> App | None:
     """The app the user is working in: the front window that is not ours, not
     the taskbar and not the desktop."""

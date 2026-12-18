@@ -120,3 +120,30 @@ def test_the_picture_is_small_enough_for_the_engine(app):
 def test_our_own_windows_are_never_the_app_to_work_in():
     front = windows.front_app()
     assert front is None or front.pid != os.getpid()
+
+
+def test_a_look_paints_over_passwords_of_other_windows_too(make_app):
+    from agentico.desktop.real import RealDesktop
+
+    worked_on, other = make_app("Worked on", 220, 160), make_app("Other", 220, 620)
+    d = RealDesktop()
+    look = d.look(worked_on.app, "screen", "background")
+    im = picture(look.shot)
+    (theirs,) = d.reader.passwords(other.hwnd)
+    if windows.window_at((theirs[0] + theirs[2]) / 2, (theirs[1] + theirs[3]) / 2) != other.hwnd:
+        pytest.skip("another window covers the test window")
+    for rect in (look.reading.passwords[0], theirs):
+        x0, y0, x1, y1 = (round(v) for v in look.shot.to_shot(rect))
+        assert max(hi for _, hi in im.crop((x0 + 2, y0 + 2, x1 - 2, y1 - 2)).getextrema()) < 40
+    assert look.front == "Python" and all(c.hwnd == worked_on.hwnd for c in look.reading.controls)
+
+
+def test_a_look_at_one_app_holds_nothing_of_another(make_app):
+    from agentico.desktop.real import RealDesktop
+
+    app = make_app("Only me", 220, 160)
+    d = RealDesktop()
+    look = d.look(app.app, "app", "background")
+    assert look.shot.region == windows.rect_of(app.hwnd)
+    app.close()
+    assert d.look(app.app, "app", "background") is None
