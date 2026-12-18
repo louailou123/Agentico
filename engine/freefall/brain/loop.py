@@ -109,10 +109,11 @@ BACKGROUND_OPENED = (
     "may still show another app in front: that is expected. Keys and typing now go to it. Do not open it "
     "again to bring it forward; carry on with the task, or write done if opening it was the task."
 )
-# Agentico's pictures of a covered app show it alone.
+# Agentico opens an app in front when the user is not busy, and its pictures
+# of a covered app show it alone.
 WINDOWS_BACKGROUND_OPENED = (
-    "{line} ran. The app is open behind the window in front, and the screenshot shows it alone. Keys and typing now "
-    "go to it. Do not open it again. If the screenshot already shows what the task asks for, write done: do not "
+    "{line} ran. The app is open, in front or behind the user's window, and the screenshot shows it either way. Keys "
+    "and typing now go to it. Do not open it again. If the screenshot already shows what the task asks for, write done: do not "
     "repeat lines that ran."
 )
 
@@ -507,6 +508,8 @@ class Brain:
         self._inspected = False  # guide: this turn asked to inspect, so another turn follows
         self._showed = False  # guide: this turn had a line that was not refused
         self._refused_turn = False  # background: a global shortcut was refused, skip the rest of the turn
+        self._unseen_page = False  # Agentico: this turn opened a web page no screenshot has shown yet
+        self._pause_explained = False  # Agentico: this task was told that Pause means it is playing
         # Mouse drawing this turn (commands.MAX_STROKES_PER_TURN, MAX_STROKE_POINTS):
         # strokes started, move points in the stroke held now, and whether a
         # line went past a limit (the rest of the turn is skipped).
@@ -1513,6 +1516,7 @@ class Brain:
                 self._opened = None
             else:
                 self._opened = res.opened_app or cmd.args["text"]
+            self._unseen_page = res.opened_kind == "url"
             if self.cfg.background and res.opened_kind == "app":
                 # Background never brings an app forward, so the next
                 # screenshot still shows the old app in front. Without this a
@@ -2356,6 +2360,7 @@ class Brain:
 
     async def _run(self, task: str) -> RunResult:
         self.task = task
+        self._pause_explained = False
         start = self.clock.now()
         if self.tasks.active() is None:
             if self.note_task_id is None:
@@ -2412,7 +2417,7 @@ class Brain:
                 self._hold = asyncio.Event()
                 early = asyncio.create_task(self._early_done())
             self._turn_mutated = False
-            self._inspected = self._showed = self._refused_turn = False
+            self._inspected = self._showed = self._refused_turn = self._unseen_page = False
             self._turn_strokes = self._stroke_points = 0
             self._stroke_capped = False
             self._turn_verbs = set()

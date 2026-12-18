@@ -24,6 +24,7 @@ def _keep_a_log() -> None:
     handler = RotatingFileHandler(home() / "agentico.log", maxBytes=200_000, backupCount=1, encoding="utf-8")
     logging.basicConfig(handlers=[handler], level=logging.ERROR, format="%(asctime)s %(name)s %(message)s")
     log = logging.getLogger("agentico")
+    log.setLevel(logging.INFO)  # steps that were refused, and why; never what was typed
     sys.excepthook = lambda *error: log.error("crashed", exc_info=error)
     threading.excepthook = lambda a: log.error("crashed", exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
     if sys.stderr is None:  # started without a console

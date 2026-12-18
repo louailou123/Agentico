@@ -389,3 +389,40 @@ def test_a_field_that_takes_the_typing_wins_over_the_keys(monkeypatch):
     assert b.calculator(None) == {}
     fake.focused = lambda app: (0, 0, 9, 9)  # a password
     assert b.calculator(None) == {}
+
+
+# ---------------------------------------------------------------------- web pages
+def test_a_page_in_a_browser_that_is_open_already(app, monkeypatch):
+    """No new window appears: the browser is the app to work in, even when
+    it was minimised and Windows did not bring it forward."""
+    user32.ShowWindow(app.hwnd, 7)  # minimised, the user's window stays in front
+    monkeypatch.setattr(launch, "_browser", lambda link: app.app.exe)
+    monkeypatch.setattr(launch, "_shell32", type("S", (), {"ShellExecuteW": lambda *a: 42})())
+    monkeypatch.setattr(launch, "_windows_of", lambda exe: [app.hwnd])  # not the Python that runs the tests
+    got = launch.open_target("https://example.com", front=False)
+    assert (got.kind, got.app) == ("url", app.app)
+    assert not user32.IsIconic(app.hwnd) and not windows.in_front(app.app)
+
+
+def test_this_pc_has_a_browser_for_links():
+    assert launch._browser("https://example.com").lower().endswith(".exe")
+
+
+def test_enter_after_the_text_is_pressed_or_nothing_is_typed(monkeypatch):
+    """`type "cats\\n"` in a search box: a line break in it would do nothing."""
+    from agentico.desktop import background
+
+    did = []
+    b = Background(None)
+    b.field = controls.Control("combobox", "Search", (0, 0, 9, 9), hwnd=1)
+    monkeypatch.setattr(background, "_edit_window", lambda c: 0)
+    monkeypatch.setattr(b, "_set_value", lambda text: did.append(text) or "ax-value")
+    monkeypatch.setattr(b, "_keys", lambda keys, app: did.append(keys) or "pid-events")
+    monkeypatch.setattr(background, "in_front", lambda app: True)
+    b._type("cats\n", None, Event())
+    assert did == ["cats", ["return"]]
+    did.clear()
+    monkeypatch.setattr(background, "in_front", lambda app: False)
+    with pytest.raises(Refused, match="background_keys"):
+        b._type("cats\n", None, Event())
+    assert did == []

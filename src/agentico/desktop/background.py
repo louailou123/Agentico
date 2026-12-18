@@ -81,7 +81,7 @@ class Background:
                 c = self._current(control)
                 if cmd.verb == "el_type":
                     self._focus(c)
-                    return self._type(a["text"], stop)
+                    return self._type(a["text"], app, stop)
                 return self._focus(c) if cmd.verb == "el_focus" else self.press(c)
             case "click" | "double":
                 return self._click(cmd, app, reading, mapping, visible_only)
@@ -89,7 +89,7 @@ class Background:
                 if keys := self.calculator(app):
                     return self._calculate(a["text"], keys, stop)
                 self._find_field(app)
-                return self._type(a["text"], stop)
+                return self._type(a["text"], app, stop)
             case "press":
                 if a["keys"] == ["return"] and (keys := self.calculator(app)):
                     return self._calculate("=", keys, stop)
@@ -112,11 +112,16 @@ class Background:
 
     def _focus(self, c: Control) -> str:
         """Typing goes to this control from now on. Only we remember it: real
-        focus would bring the window to the front."""
+        focus would bring the window to the front, unless it is there already."""
         self.field, self.all_selected = c, False
         hwnd = _edit_window(c)
         if hwnd:
             _send(hwnd, 0xB1, 0x7FFFFFFF, 0x7FFFFFFF)  # EM_SETSEL: after what is there
+        elif c.hwnd and user32.GetForegroundWindow() == c.hwnd:
+            try:
+                c.element.SetFocus()  # so that keys such as Enter reach it
+            except comtypes.COMError:
+                pass
         return "ax-focus"
 
     def press(self, c: Control) -> str:
@@ -264,7 +269,7 @@ class Background:
             self.press(self._current(keys[k]))
         return "ax-press"
 
-    def _type(self, text: str, stop: Event) -> str:
+    def _type(self, text: str, app: App | None, stop: Event) -> str:
         c = self.field
         hwnd = _edit_window(c)
         if hwnd:
@@ -277,8 +282,19 @@ class Background:
                     raise Refused("stopped")
                 _send(hwnd, _WM_CHAR, units[i] | units[i + 1] << 8, 1)
             return "pid-events"
+        line = text.rstrip("\n") if c.role in ("field", "combobox") else text
+        if line != text and not in_front(app):
+            raise Refused("background_keys")  # it would drop the Enter at the end
+        how = self._set_value(line) if line else "pid-events"
+        if line != text:
+            time.sleep(0.1)  # the page takes the text a moment later
+            self._keys(["return"], app)
+        return how
+
+    def _set_value(self, text: str) -> str:
+        c = self.field
         p = _pattern(c.element, U.UIA_ValuePatternId, U.IUIAutomationValuePattern)
-        if p is None or ("\n" in text and c.role == "field"):
+        if p is None or ("\n" in text and c.role in ("field", "combobox")):
             raise Refused("background_focus")
         try:
             if p.CurrentIsReadOnly:

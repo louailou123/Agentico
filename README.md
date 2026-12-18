@@ -34,7 +34,7 @@ keep your voice on this PC, download the speech model in Settings (250 MB).
 | Mode | What it does |
 |---|---|
 | **Dry run** | Shows each step and where it would act. Changes nothing. |
-| **Background** | Works in one app while you keep your mouse and keyboard. An app it opens comes to the front when the task is done. |
+| **Background** | Works in one app while you keep your mouse and keyboard. An app or page it opens comes to the front when you pause for a moment, and stays behind while you type or move the mouse. |
 | **Drive** | Uses your real mouse and keyboard, for apps Background cannot work in. Allow it in Settings first. Move the mouse or press a key and it stops. |
 | **Guide** | Points, circles and explains. You do the clicking. |
 
@@ -64,7 +64,7 @@ Only while a task runs, and only to the company you picked:
 
 Password fields are painted over in every picture, and Agentico's own windows are
 left out. Keys are kept in Windows Credential Manager. Settings and a log of errors
-are in `.agentico` in your user folder. There is no account and no usage tracking.
+and refused steps (never what was typed) are in `.agentico` in your user folder. There is no account and no usage tracking.
 
 ## Limits
 
@@ -72,8 +72,11 @@ are in `.agentico` in your user folder. There is no account and no usage trackin
   seen while one of them is in front. Use Stop in the tray menu.
 - Some apps draw their own buttons and tell Windows nothing about them. Background
   has less to work with there; try Drive.
-- In Background, a covered browser ignores keys such as Enter. Agentico then uses
-  the page's buttons, or tells you.
+- A browser that other windows cover ignores keys such as Enter and stops drawing
+  its page. Let Agentico bring it to the front, or it may work from an old picture.
+- While the PC is locked, Agentico cannot see or use anything on the screen.
+- To pause a video, Agentico needs one extra step: the first press on a Pause button
+  is held back, because models press it by mistake when asked to play something.
 - A password field can only be painted over if the app marks it as one.
 - The interface is in English. You can speak and type in any language the model knows.
 

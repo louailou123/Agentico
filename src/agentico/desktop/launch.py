@@ -36,6 +36,10 @@ from .windows import (
 _shell32 = ctypes.WinDLL("shell32")
 _shell32.ShellExecuteW.restype = ctypes.c_ssize_t
 _shell32.ShellExecuteW.argtypes = [w.HWND, w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, ctypes.c_int]
+_shlwapi = ctypes.WinDLL("shlwapi")
+_shlwapi.AssocQueryStringW.restype = ctypes.c_long
+_shlwapi.AssocQueryStringW.argtypes = [w.DWORD, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+_ASSOCSTR_EXECUTABLE = 2
 _SHOW, _SHOW_BEHIND = 1, 4
 
 # Names people use for apps whose own name is different in each language.
@@ -142,9 +146,10 @@ def _windows_now() -> set[int]:
     return {h for h in _top_level() if _shown(h) and title(h) and class_name(h) not in SHELL}
 
 
-def open_target(name: str, front: bool, timeout: float = 12.0) -> Opened:
-    """Open it, or switch to it when it is open. `front`: bring it forward
-    (Drive); otherwise the window the user is in stays in front."""
+def open_target(name: str, front: bool | None, timeout: float = 12.0) -> Opened:
+    """Open it, or switch to it when it is open. `front`: True brings it
+    forward or fails (Drive), None brings it forward if Windows lets it, False
+    leaves the window the user is in in front."""
     name = name.strip()
     if link_error(name):
         raise Refused(link_error(name))
@@ -160,7 +165,7 @@ def open_target(name: str, front: bool, timeout: float = 12.0) -> Opened:
     names = {q} | ({plain(found[0])} if found else set())
     app = running(names)
     if app is not None:
-        if front and not bring_to_front(app):
+        if front is not False and not bring_to_front(app) and front:
             raise Refused("app_not_in_front")
         return Opened("app", app, app.name)
     if found is None:
@@ -168,9 +173,32 @@ def open_target(name: str, front: bool, timeout: float = 12.0) -> Opened:
     return _start(f"shell:AppsFolder\\{found[1]}", names, "app", found[0], front, timeout)
 
 
-def _start(target: str, names: set[str] | None, kind: str, name: str, front: bool, timeout: float) -> Opened:
+def _browser(link: str) -> str:
+    """The program that opens such links."""
+    size = w.DWORD(1024)
+    buf = ctypes.create_unicode_buffer(size.value)
+    scheme = link.partition(":")[0]
+    if _shlwapi.AssocQueryStringW(0, _ASSOCSTR_EXECUTABLE, scheme, None, buf, ctypes.byref(size)) != 0:
+        return ""
+    return buf.value
+
+
+def _windows_of(exe: str) -> list[int]:
+    """A program's windows, front first, with the minimised ones."""
+    out = []
+    for h in _top_level():
+        if (_shown(h) or user32.IsWindowVisible(h) and user32.IsIconic(h)) and title(h) and class_name(h) not in SHELL:
+            app = app_of(h)
+            if app is not None and app.exe.lower() == exe.lower() and app.pid != os.getpid():
+                out.append(h)
+    return out
+
+
+def _start(target: str, names: set[str] | None, kind: str, name: str, front: bool | None, timeout: float) -> Opened:
     before, was = _windows_now(), user32.GetForegroundWindow()
-    if _shell32.ShellExecuteW(None, None, target, None, None, _SHOW if front else _SHOW_BEHIND) <= 32:
+    browser = _browser(target) if kind == "url" else ""
+    patience = 0.6 if browser and _windows_of(browser) else 2
+    if _shell32.ShellExecuteW(None, None, target, None, None, _SHOW_BEHIND if front is False else _SHOW) <= 32:
         raise Refused("open_not_found")
     app, hwnd, end = None, 0, time.monotonic() + timeout
     while app is None and time.monotonic() < end:
@@ -180,11 +208,14 @@ def _start(target: str, names: set[str] | None, kind: str, name: str, front: boo
             if app is not None and app.pid != os.getpid():
                 break
             app = None
-        if app is None and time.monotonic() > end - timeout + 2:
+        if app is None and time.monotonic() > end - timeout + patience:
             # No new window: it was open already and showed a tab or itself.
             fg = user32.GetForegroundWindow()
             if names:
                 app = running(names)
+            elif browser and (open_already := _windows_of(browser)):
+                fg = open_already[0]  # a new tab, perhaps in a window still minimised
+                app = app_of(fg)
             elif fg and fg != was:
                 app = app_of(fg)
             hwnd = fg
@@ -192,10 +223,13 @@ def _start(target: str, names: set[str] | None, kind: str, name: str, front: boo
         if kind == "app":
             raise Refused("open_no_window")
         return Opened(kind, None, name)
-    if front:
+    if front is not False:
         if not in_front(app):
             bring_to_front(app)
     else:
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, _SHOW_BEHIND)
+            _put_below(app, was)
         _keep_behind(app, was)
     return Opened(kind, app, app.name if kind != "app" else name)
 
@@ -210,6 +244,10 @@ def _keep_behind(app: App, was: int | None) -> None:
     while time.monotonic() < end and still_running(app):
         if in_front(app):
             to_front(was, owner)
-            for win in app_windows(app):
-                user32.SetWindowPos(win.hwnd, was, 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # below it: no size, move, focus
+            _put_below(app, was)
         time.sleep(0.1)
+
+
+def _put_below(app: App, hwnd: int | None) -> None:
+    for win in app_windows(app) if hwnd else ():
+        user32.SetWindowPos(win.hwnd, hwnd, 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # no new size, place or focus

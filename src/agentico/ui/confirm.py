@@ -30,7 +30,13 @@ def question(summary: str) -> str:
         return f"Press the {kind} “{m[3]}”?{about}"
     m = re.match(r'^type (?:#\d+ )?"(.+)"', summary, re.S)
     if m:
-        return f"Type “{m[1]}”?"
+        text = m[1].removesuffix("\\n")
+        return f"Type “{text}”{' and press Enter' if text != m[1] else ''}?"
+    m = re.match(r'^press return \(the focused element is \w+ "(.+?)"', summary)
+    if m:
+        return f"Press Enter in “{m[1]}”? It may send what is written there."
+    if summary == "press return (the focused element is unknown)":
+        return "Press Enter? I can't tell what it will do there."
     m = re.match(r"^press ([\w+]+)(?: \((.+)\))?$", summary)
     if m:
         keys = "+".join(k.capitalize() for k in m[1].split("+")).replace("Return", "Enter")

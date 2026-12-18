@@ -7,6 +7,7 @@ their text is never asked for. Use a Reader from one thread.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -29,13 +30,19 @@ PASSIVE = ("text", "image")
 NO_VALUE = ("text", "button", "link", "document")  # nothing useful, or the page's address or whole text
 MAX_TEXT = 200
 MAX_ELEMENTS = 150  # what the engine takes
+_TRIES = 5
+_NOT_AVAILABLE = -2147220991  # UIA_E_ELEMENTNOTAVAILABLE
 MAX_READ = 1500  # a page with more is cut, and the model is told
 
 _CACHED = (
     U.UIA_ControlTypePropertyId, U.UIA_NamePropertyId, U.UIA_AutomationIdPropertyId, U.UIA_IsPasswordPropertyId,
     U.UIA_IsEnabledPropertyId, U.UIA_BoundingRectanglePropertyId, U.UIA_HelpTextPropertyId,
     U.UIA_ValueValuePropertyId, U.UIA_ToggleToggleStatePropertyId, U.UIA_SelectionItemIsSelectedPropertyId,
+    U.UIA_AriaRolePropertyId, U.UIA_AriaPropertiesPropertyId, U.UIA_ClassNamePropertyId,
 )  # fmt: skip
+# The address bars of Opera, and of Chrome, Edge and Brave.
+_ADDRESS_BARS = ("AddressBarView", "AddressTextfieldView", "OmniboxViewViews")
+_SEARCH_LANDMARK = 80004
 
 
 @dataclass(frozen=True)
@@ -51,11 +58,17 @@ class Control:
     dialog: str = ""
     layer: str = ""
     hwnd: int = 0  # the top-level window it is in
+    search: bool = False  # Enter in it searches or opens a page; it sends nothing
     element: Any = field(default=None, repr=False, compare=False)
 
     @property
     def center(self) -> tuple[float, float]:
         return (self.rect[0] + self.rect[2]) / 2, (self.rect[1] + self.rect[3]) / 2
+
+    @property
+    def engine_role(self) -> str:
+        """The engine knows a real search field by the role the Mac gives it."""
+        return "AXSearchField" if self.search else self.role
 
 
 @dataclass(frozen=True)
@@ -63,6 +76,7 @@ class Reading:
     controls: list[Control]
     passwords: list[Rect]
     truncated: bool = False
+    failed: bool = False  # it kept changing while it was read: its password fields are unknown too
 
 
 def _inside(a: Rect, b: Rect) -> bool:
@@ -97,15 +111,25 @@ class Reader:
         """Everything in the app's visible windows, what is on top first."""
         found: list[Control] = []
         passwords: list[Rect] = []
-        truncated = False
+        truncated = failed = False
         for win in app_windows(app):
-            try:
-                truncated |= self._window(win, found, passwords)
-            except (comtypes.COMError, OSError):
-                continue  # it closed, or does not answer
+            for attempt in range(_TRIES):
+                some, secret = [], []
+                try:
+                    truncated |= self._window(win, some, secret)
+                except (comtypes.COMError, OSError) as exc:
+                    if getattr(exc, "hresult", 0) != _NOT_AVAILABLE or not user32.IsWindow(win.hwnd):
+                        break  # it closed, or does not answer
+                    if attempt == _TRIES - 1:
+                        failed = True
+                    time.sleep(0.1)  # the page changed while it was read
+                else:
+                    found += some
+                    passwords += secret
+                    break
         kept = [c for c in found if not any(_inside(c.rect, p) for p in passwords)]
         kept.sort(key=lambda c: (not c.layer, c.role in PASSIVE, not c.enabled))  # stable: screen order stays
-        return Reading(kept, passwords, truncated)
+        return Reading(kept, passwords, truncated, failed)
 
     def _window(self, win: Window, found: list[Control], passwords: list[Rect]) -> bool:
         root = self.uia.ElementFromHandle(win.hwnd)
@@ -163,7 +187,29 @@ class Reader:
         help_ = _text(e.CachedHelpText)
         ancestor = "" if name or help_ or role in PASSIVE else self._named_ancestor(e)
         enabled = bool(e.CachedIsEnabled)
-        return Control(role, name, rect, enabled, value, _text(e.CachedAutomationId), help_, ancestor, hwnd=hwnd, element=e)
+        search = role in ("field", "combobox") and self._is_search(e, role)
+        return Control(
+            role, name, rect, enabled, value, _text(e.CachedAutomationId), help_, ancestor, hwnd=hwnd, search=search, element=e
+        )  # fmt: skip
+
+    def _is_search(self, e, role: str) -> bool:
+        """What the page or browser declares, never what the field is called:
+        "Search notes" may be a field of any form."""
+        if e.CachedClassName in _ADDRESS_BARS or e.CachedAriaRole == "searchbox":
+            return True
+        if not e.CachedAriaRole or role == "field" and "multiline=true" in (e.CachedAriaProperties or ""):
+            return False
+        walker = self.uia.ControlViewWalker
+        try:
+            for _ in range(4):
+                e = walker.GetParentElement(e)
+                if not e:
+                    return False
+                if e.GetCurrentPropertyValue(U.UIA_LandmarkTypePropertyId) == _SEARCH_LANDMARK:
+                    return True
+        except comtypes.COMError:
+            pass
+        return False
 
     def _named_ancestor(self, e) -> str:
         """What an unnamed control is in, so the safety check has a name."""
@@ -200,6 +246,21 @@ class Reader:
             return self._control(e, 0) if e and e.CurrentProcessId == app.pid else None
         except (comtypes.COMError, OSError, ValueError):
             return None
+
+    def pages(self, app: App) -> list[tuple[str, Rect]]:
+        """The web pages shown in the app's front window that have an address."""
+        pages = self.uia.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_DocumentControlTypeId)
+        out = []
+        for win in app_windows(app)[:1]:
+            try:
+                found = self.uia.ElementFromHandle(win.hwnd).FindAllBuildCache(U.TreeScope_Descendants, pages, self.request)
+                for e in (found.GetElement(i) for i in range(found.Length)):
+                    address, r = str(_cached(e, U.UIA_ValueValuePropertyId) or ""), e.CachedBoundingRectangle
+                    if address.startswith("http"):
+                        out.append((address, (r.left, r.top, r.right, r.bottom)))
+            except (comtypes.COMError, OSError, ValueError):
+                continue
+        return out
 
     def passwords(self, hwnd: int) -> list[Rect]:
         """Where a window's password fields are."""
@@ -255,7 +316,7 @@ def table(reading: Reading, shot: Shot) -> tuple[list[dict], dict[int, Control]]
             continue
         x0, y0, x1, y1 = (round(v) for v in shot.to_shot(c.rect))
         n = len(out) + 1
-        el = {"n": n, "role": c.role, "x": x0, "y": y0, "w": max(1, x1 - x0), "h": max(1, y1 - y0)}
+        el = {"n": n, "role": c.engine_role, "x": x0, "y": y0, "w": max(1, x1 - x0), "h": max(1, y1 - y0)}
         for key, value in (
             ("title", c.name), ("id", c.id), ("value", c.value), ("help", c.help), ("ancestor", c.ancestor),
             ("dialog", c.dialog), ("layer", c.layer),

@@ -267,10 +267,11 @@ class App(QObject):
             self.ask(self._asked)
 
     def _problem(self, words: str) -> None:
-        log.error("shown to the user: %s", words)
         if words.startswith("Task stopped") and time.monotonic() - self._said_no_at < 5:
+            log.info("stopped: the user said no")
             self.companion.show_state("stopped", "You said no, so I stopped.")
             return
+        log.error("shown to the user: %s", words)
         self.companion.show_state("problem", words)
         self.panel.show_problem(words)
 

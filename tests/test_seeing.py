@@ -4,6 +4,8 @@ import io
 import json
 import os
 import time
+from threading import Event
+from types import SimpleNamespace
 
 import pytest
 from fixture_app import SECRET
@@ -188,17 +190,29 @@ def test_a_store_app_still_starting_is_not_taken_for_windows_own_frame(app, monk
     assert windows.app_of(app.hwnd) is None
 
 
+def on_top(fixture, of=None):
+    """Above the user's windows too, without taking the keyboard from them."""
+    keep = 0x1 | 0x2 | 0x10  # no size, move or focus
+    windows.user32.SetWindowPos(fixture.hwnd, -1, 0, 0, 0, 0, keep)
+    if of:  # Windows may put a new topmost window below the one already there
+        windows.user32.SetWindowPos(of.hwnd, fixture.hwnd, 0, 0, 0, 0, keep)
+    time.sleep(0.1)
+
+
 def test_in_background_a_covered_app_is_shown_to_the_model_alone(make_app):
     """Otherwise it works blind, behind the user's own window."""
     from agentico.desktop.real import RealDesktop
 
     under = make_app("Under", 300, 200)
+    on_top(under)
     rect = windows.app_windows(under.app)[0].rect
+    if windows.covered(under.app):
+        pytest.skip("the PC is locked")
     d = RealDesktop()
     monitor = windows.monitor_of(under.app).rect
     look = d.look(under.app, "screen", "background")
     assert look.shot.region == monitor and not look.alone
-    make_app("Over", 300, 200)
+    on_top(make_app("Over", 300, 200), of=under)
     look = d.look(under.app, "screen", "background")
     assert look.shot.region == rect and look.alone
     assert any(c["title"] == "Say hello" for c in look.table)
@@ -210,15 +224,17 @@ def test_no_picture_of_a_covered_app_falls_back_to_the_screen(make_app, monkeypa
     from agentico.desktop.real import RealDesktop
 
     under = make_app("Under", 300, 200)
-    make_app("Over", 300, 200)
+    on_top(under)
+    over = make_app("Over", 300, 200)
+    on_top(over, of=under)
+    if not windows.covered(under.app) or windows.covered(over.app):
+        pytest.skip("the PC is locked")
     monkeypatch.setattr(capture, "app_only", lambda app, masks: None)
     look = RealDesktop().look(under.app, "screen", "background")
     assert look.shot.region == windows.monitor_of(under.app).rect and not look.alone
 
 
 def test_our_own_key_tap_is_not_the_user_being_busy(app, monkeypatch):
-    from types import SimpleNamespace
-
     clock = {"now": 100_000, "last": 90_000}  # ten seconds ago
     tap = lambda *_: clock.update(last=clock["now"])  # noqa: E731
     monkeypatch.setattr(windows, "user32", SimpleNamespace(SendInput=tap, SetForegroundWindow=lambda h: 1))
@@ -231,3 +247,128 @@ def test_our_own_key_tap_is_not_the_user_being_busy(app, monkeypatch):
     assert windows.idle_seconds() == 11.0
     clock["last"] = clock["now"] = clock["now"] + 500  # now the user moves the mouse
     assert windows.idle_seconds() == 0
+
+
+def test_a_search_box_is_reported_as_one(app, reader):
+    """Enter there only searches, so the engine need not ask about it."""
+    box = controls.Control("combobox", "Rechercher", (300, 250, 400, 270), search=True)
+    shot = capture.screen(windows.monitor_of(app.app).rect, [])
+    rows, _ = controls.table(controls.Reading([box], []), shot)
+    assert rows[0]["role"] == "AXSearchField"
+    assert not any(c.search for c in reader.read(app.app).controls)
+
+
+@pytest.mark.parametrize(
+    "busy, came_forward", [(5.0, None), (0.2, False)], ids=["the user waits", "the user is typing"]
+)
+def test_an_app_opens_in_front_only_when_the_user_is_not_busy(monkeypatch, busy, came_forward):
+    """A covered browser stops drawing its pages, and you want to see it work."""
+    from agentico.desktop import launch
+    from agentico.desktop.real import RealDesktop
+
+    asked = []
+    monkeypatch.setattr(windows, "idle_seconds", lambda: busy)
+    monkeypatch.setattr(launch, "open_target", lambda name, front: asked.append(front) or launch.Opened("app", None, name))
+    d = RealDesktop()
+    d.open("Mail", False)
+    d.open("Mail", True)
+    assert asked == [came_forward, True]
+
+
+def test_a_page_opened_behind_comes_forward_when_the_user_pauses(app, monkeypatch):
+    """A browser that was never uncovered shows and lists nothing of the page."""
+    from agentico.desktop import launch
+    from agentico.desktop.real import RealDesktop
+
+    d, idle, front = RealDesktop(), [0.1, 0.3, 0.6, 2.0], []
+    monkeypatch.setattr(launch, "open_target", lambda name, front: launch.Opened("url", app.app, name))
+    monkeypatch.setattr(windows, "idle_seconds", lambda: idle.pop(0) if len(idle) > 1 else idle[0])
+    monkeypatch.setattr(windows, "in_front", lambda a: bool(front))
+    monkeypatch.setattr(windows, "bring_to_front", lambda a: front.append(len(idle)) or True)
+    monkeypatch.setattr(d.reader, "pages", lambda a: [("https://example.com/", (0, 0, 5000, 5000))] if front else [])
+    d.open("https://example.com", False)
+    assert front == [1], "once, at the first pause"
+
+
+def test_opening_a_page_waits_until_it_is_there(app, monkeypatch):
+    """YouTube's empty frame stands still for two seconds before any video."""
+    from agentico.desktop import launch
+    from agentico.desktop.real import RealDesktop
+
+    d = RealDesktop()
+    monkeypatch.setattr(launch, "open_target", lambda name, front: launch.Opened("url", app.app, name))
+    toolbar = [controls.Control("button", "Back", (0, 0, 9, 9))] * 40
+    document = controls.Control("document", "YouTube", (0, 100, 900, 900))
+    video = controls.Control("link", "Battlefield", (100, 200, 300, 250))
+    videos = [0, 0, 0, 0, 2, 30, 30, 30, 30, 30]
+    pages = [[], [("https://other.example/", (0, 100, 900, 900))]]
+
+    def read(_app):
+        return controls.Reading([*toolbar, document, *[video] * videos.pop(0)], [])
+
+    monkeypatch.setattr(d.reader, "read", read)
+    monkeypatch.setattr(d.reader, "pages", lambda a: pages.pop(0) if pages else [("https://www.example.com/x", (0, 100, 900, 900))])
+    d.open("https://example.com", False)
+    assert videos == [30, 30], "three equal readings with videos in them"
+
+
+@pytest.mark.parametrize("leads_on, line", [
+    (True, "press #1"), (True, "click 400 240 left"), (False, "press #2"), (False, "click 400 400 left"),
+])  # fmt: skip
+def test_after_a_link_the_next_page_is_awaited(app, monkeypatch, leads_on, line):
+    """The picture taken half a second later still showed the old page, and
+    the model pressed the same link again."""
+    from freefall.commands import parse_line
+
+    from agentico.desktop.real import RealDesktop
+
+    d, waited = RealDesktop(), []
+    win = windows.app_windows(app.app)[0]
+    left, top = win.rect[:2]
+    link = controls.Control("link", "Video", (left + 20, top + 40, left + 300, top + 90), hwnd=win.hwnd)
+    button = controls.Control("button", "Menu", (left + 20, top + 200, left + 300, top + 250), hwnd=win.hwnd)
+    reading = controls.Reading([link, button], [])
+    look = SimpleNamespace(reading=reading)
+    mapping = SimpleNamespace(to_global=lambda x, y: (left + 50, top + (60 if y == 240 else 220)))
+    asked = iter([["https://a.example/list"]] * 4 + [["https://a.example/video"]] * 99)
+    monkeypatch.setattr(d.reader, "pages", lambda a: [(x, (0, 0, 9, 9)) for x in next(asked)])
+    monkeypatch.setattr(d, "_wait_for_page", lambda a, address, stop: waited.append(address))
+    monkeypatch.setattr(d.background, "run", lambda *a, **k: "ax-press")
+    table = SimpleNamespace(table="t1", get=lambda n: {"n": n})
+    cmd = parse_line(line, width=1000, height=1000, elements=table)
+    control = {"press #1": link, "press #2": button}.get(line)
+    d.act("background", cmd, app.app, look, control, mapping, Event(), False)
+    assert waited == (["https://a.example/video"] if leads_on else [])
+
+
+@pytest.mark.parametrize("failures, controls_found", [(2, True), (99, False)])
+def test_a_page_that_changes_while_it_is_read_is_read_again(app, monkeypatch, failures, controls_found):
+    import comtypes
+
+    r = controls.Reader()
+    real, left = r._window, [failures]
+
+    def sometimes(*args):
+        if left[0] > 0:
+            left[0] -= 1
+            raise comtypes.COMError(-2147220991, "not available", None)
+        return real(*args)
+
+    monkeypatch.setattr(r, "_window", sometimes)
+    got = r.read(app.app)
+    assert bool(got.controls) is controls_found and got.failed is not controls_found
+
+
+def test_a_failed_reading_keeps_the_password_boxes_covered(app, monkeypatch):
+    from agentico.desktop.real import RealDesktop
+
+    d = RealDesktop()
+    first = d.look(app.app, "app", "background")
+    assert first.reading.passwords
+    d._acted = True
+    monkeypatch.setattr(d.reader, "read", lambda a: controls.Reading([], [], failed=True))
+    again = d.look(app.app, "app", "background")
+    assert again.reading.passwords == first.reading.passwords
+    (box,) = again.reading.passwords
+    x0, y0, x1, y1 = (round(v) for v in again.shot.to_shot(box))
+    assert len(picture(again.shot).crop((x0 + 4, y0 + 4, x1 - 4, y1 - 4)).getcolors(64) or [0] * 99) < 8, "painted over"

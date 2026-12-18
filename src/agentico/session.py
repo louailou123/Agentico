@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import struct
 import time
 import uuid
@@ -44,6 +45,24 @@ SHOW = {"point_at", "el_point", "circle", "el_circle", "arrow", "highlight", "el
 STATES = {
     "Listening": "idle", "Paused": "idle", "Thinking": "thinking", "Working": "working", "Waiting for you": "waiting",
 }  # fmt: skip
+log = logging.getLogger("agentico")
+_IN_DRIVE = "Allow Drive in Settings, choose Drive and ask again."
+WHY = {
+    "background_keys": f"This needed a real key press, which Background mode cannot do in that app. {_IN_DRIVE}",
+    "background_focus": f"The app did not take the text or click from Background mode. {_IN_DRIVE}",
+    "background_no_field": "I found no text box to type into.",
+    "app_refuses_input": "Windows does not let me use that app. It may be running as administrator.",
+    "app_not_responding": "The app did not answer.",
+    "app_not_in_front": "I could not bring the app to the front.",
+    "open_not_found": "I found no app or folder with that name.",
+    "open_no_window": "The app started but showed no window.",
+    "no_target_app": "There was no app to work in.",
+    "off_target_app": "That is outside the one app you share. You can change this in Settings.",
+    "off_target_window": "The place to click was not in the app I was working in.",
+    "element_disabled": "The button I needed is switched off in the app.",
+    "stale_target": "The app kept changing while I worked. Ask again.",
+    "secure_field": "That is a password box, and I never fill those in.",
+}
 _HEADER = struct.Struct(">BdI")  # kind, time, sequence number
 
 
@@ -73,7 +92,7 @@ class Desktop(Protocol):
     def running(self, app: App) -> bool: ...
     def look(self, app: App | None, share: str, mode: str) -> Look | None: ...
     def act(self, mode, cmd, app, look, control, mapping, stop, visible_only) -> str: ...
-    def open(self, name: str, front: bool) -> Opened: ...
+    def open(self, name: str, front: bool, stop: Event | None = None) -> Opened: ...
     def release(self) -> list[str]: ...
     def reveal(self, app: App) -> None: ...
     def pointer(self) -> tuple[int, int]: ...
@@ -151,6 +170,7 @@ class Session:
     _idle_since = 0.0
     _hand_off_until = 0.0
     _opened: App | None = None  # in this task, in Background
+    _refusal = ""  # why the last step was not done
 
     async def _prepare(self) -> bool:
         """Stop what runs, choose the app to work in, and look at it."""
@@ -348,7 +368,10 @@ class Session:
             case "error":
                 if self.label not in ("Thinking", "Working", "Waiting for you"):
                     self._went_idle()  # the request never became a task; if it does after all, a label says so
-                self.notify("problem", text=d.get("message") or "Something went wrong.")
+                text = d.get("message") or "Something went wrong."
+                if text == "Task stopped: command failed or denied" and self._refusal:
+                    text = f"I stopped. {WHY.get(self._refusal, f'A step did not work ({self._refusal}).')}"
+                self.notify("problem", text=text)
 
     async def _labelled(self, label: str) -> None:
         if label == "Paused":
@@ -389,8 +412,11 @@ class Session:
             cmd_id, result = item["cmd_id"], {}
             try:
                 result = {"ok": True, "observed": await self._run(item)}
+                self._refusal = ""
             except Refused as exc:
                 result = {"ok": False, "error": exc.code}
+                self._refusal = exc.code
+                log.warning("step not done: %s: %s", item["line"].split(" ", 1)[0], exc.code)
             except Exception as exc:  # a bug or a Windows error must not leave the engine waiting
                 result = {"ok": False, "error": f"failed: {type(exc).__name__}"}
                 self.notify("problem", text=f"That step failed ({type(exc).__name__}: {exc})"[:200])
@@ -446,7 +472,7 @@ class Session:
     async def _open(self, name: str) -> dict:
         if self.share.kind == "app":
             raise Refused("off_target_app")
-        opened = await self.call(self.desktop.open, name, self.mode == "drive")
+        opened = await self.call(self.desktop.open, name, self.mode == "drive", self._stop)
         if opened.app:
             self.app = opened.app
             if self.mode == "background":
@@ -538,6 +564,7 @@ class Session:
 
     async def answer(self, key: str, approved: bool) -> None:
         if self._drop_question(key):
+            self._refusal = ""  # after a No, that is the reason
             self._hand_off_until = time.monotonic() + 1.0  # the hand that clicked Allow is still on the mouse
             await self.send("confirm.reply", confirm_id=key, approved=approved is True)
 

@@ -3,6 +3,7 @@ Background mode. The model is a small server in this test that answers with
 fixed lines, and keeps what it was sent so the test can look at it."""
 
 import base64
+import ctypes
 import io
 import json
 import re
@@ -14,7 +15,7 @@ from PIL import Image
 from test_worker import Heard, SilentRecorder, qt  # noqa: F401
 
 from agentico import worker as worker_module
-from agentico.desktop import windows
+from agentico.desktop import launch, windows
 from agentico.desktop.real import RealDesktop
 from agentico.engine import EnginePlan
 from agentico.settings import Settings
@@ -95,7 +96,7 @@ def model(qt, app, monkeypatch):  # noqa: F811
 
 def find(text, control):
     """The number the model was given for a control, such as `field "Name"`."""
-    return re.search(rf"^#(\d+) {control}", text, re.M)[1]
+    return re.search(rf"^#(\d+) {re.escape(control)}", text, re.M)[1]
 
 
 def test_a_task_on_the_whole_screen(model, app):
@@ -147,3 +148,68 @@ def test_guide_points_and_never_acts(model, app):
     heard.wait("say")
     heard.wait("state", lambda s: s == "idle")
     assert not any(line.startswith("hello") for line in app.lines)
+
+
+def test_nothing_is_typed_into_a_page_the_model_has_not_seen(model, app, monkeypatch):
+    """Models write `open`, `wait` and `type` in one go. The typing used to ask
+    the user a question about a page nobody had looked at."""
+    opened = launch.Opened("url", app.app, "https://example.com")
+    monkeypatch.setattr(launch, "open_target", lambda *a, **k: opened)
+    model.replies = [
+        lambda t: 'open "https://example.com"\nwait 50\ntype "lost\\n"\npress #1\ndone "Did it."\n',
+        lambda t: f'type #{find(t, 'field "Name"')} "seen"\ndone "ok"\n',
+    ]
+    w, heard = model.start()
+    w.ask("open the page and type")
+    note = heard.wait("task", lambda title, state, note: state in ("done", "stopped"))
+    assert note[1:] == ("done", "ok"), heard.all
+    assert heard.of("confirm") == [] and heard.of("problem") == []
+    assert "look at the page" in model.text(1) and "user interrupted" not in model.text(1)
+    assert app.saw("name 'seen'") and not any("lost" in line for line in app.lines)
+
+
+PAUSE = [("Pause (k)", "press"), ("Mettre en pause (k)", "click")]
+
+
+def rename_button(app, name):
+    button = ctypes.windll.user32.FindWindowExW(app.hwnd, None, "BUTTON", "Say hello")
+    ctypes.windll.user32.SendMessageW(button, 0x000C, 0, ctypes.c_wchar_p(name))  # WM_SETTEXT
+
+
+@pytest.mark.parametrize("name, how", PAUSE)
+def test_a_video_that_plays_is_not_paused_by_mistake(model, app, name, how):
+    """Asked to play a video, Gemini pressed Pause ten times out of ten, and said it was playing."""
+    rename_button(app, name)
+
+    def press(text):
+        if how == "press":
+            return f"press #{find(text, f'button "{name}"')}\ndone \"Playing.\"\n"
+        x, y = re.search(rf'button "{re.escape(name)}" @(\d+),(\d+)', text).groups()
+        return f'click {x} {y} left\ndone "Playing."\n'
+
+    model.replies = [press, lambda t: 'done "It was playing already."\n']
+    w, heard = model.start()
+    w.ask("play the video")
+    note = heard.wait("task", lambda title, state, note: state in ("done", "stopped"))
+    assert note[1:] == ("done", "It was playing already."), heard.all
+    assert "it is playing now" in model.text(1) and "user interrupted" not in model.text(1)
+    assert heard.of("confirm") == [] and heard.of("problem") == []
+    assert not any(line.startswith("hello") for line in app.lines)
+
+
+def test_a_video_is_paused_when_the_model_means_it(model, app):
+    rename_button(app, "Pause (k)")
+    press = lambda t: f"press #{find(t, 'button "Pause (k)"')}\ndone \"Paused.\"\n"  # noqa: E731
+    model.replies = [press, press]
+    w, heard = model.start()
+    w.ask("pause the video")
+    note = heard.wait("task", lambda title, state, note: state in ("done", "stopped"))
+    assert note[1:] == ("done", "Paused."), heard.all
+    app.saw("hello")
+
+
+@pytest.mark.parametrize("name", ["Pause updates for 1 week", "Pausanias", "Play (k)", "Hello"])
+def test_other_buttons_are_not_taken_for_pause(name):
+    from freefall.server.dispatch import _PAUSE
+
+    assert not _PAUSE.match(name)

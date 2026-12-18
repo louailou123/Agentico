@@ -250,13 +250,16 @@ _WINDOWS_OPEN_LINES = """- To open an app or a folder, or to switch to an app, w
 WINDOWS_OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Notepad")\n'
+    "To search a website, open its results page directly, it is faster and surer than typing on the page: "
+    'open "https://www.youtube.com/results?search_query=red%20pandas". End the reply after opening a page: you see it '
+    "in the next screenshot.\n"
 )
 WINDOWS_BACKGROUND_HINT = (
     "Mode: background. You act inside one app's windows while the user keeps their own pointer and keyboard focus. "
     "Keys go to the app you last opened or were asked in, so system-wide shortcuts (Start, the app switcher) do "
-    'nothing: open an app with open "Name". An app you open stays behind the window in front in this mode, and keys '
-    "go to it all the same: never open it again to bring it forward. While it is covered, the screenshot shows that "
-    "app alone: check there what your lines did. Prefer #N elements: press #N on a text field "
+    'nothing: open an app with open "Name". An app you open may stay behind the user\'s window, and keys go to it '
+    "all the same: never open it again to bring it forward. While it is covered, the screenshot shows that app alone. A "
+    "covered browser stops drawing its page: where the picture and the element list differ, believe the list. Prefer #N elements: press #N on a text field "
     "makes it the field that type and press return go to. Into a calculator, type the whole sum with = at the end, "
     'never press its digits one by one: type "12*7=". Points outside the app are refused.'
 )

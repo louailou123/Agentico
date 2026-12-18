@@ -4,17 +4,23 @@ from __future__ import annotations
 
 import os
 import time
+from dataclasses import replace
+from threading import Event
+from urllib.parse import urlsplit
 
 import comtypes
 
 from . import Refused, capture, controls, launch, windows
-from .background import Background
+from .background import Background, is_under
 from .controls import Control, Reading
 from .drive import Drive
 from .win32 import user32
 from .windows import App, Rect
 
 _OTHERS_EVERY_S = 3.0
+_PAGE_S = 15.0
+_LINK_S = 4.0
+_IDLE_S = 1.5  # without a key or the mouse: the user waits or reads
 
 
 class RealDesktop:
@@ -66,8 +72,13 @@ class RealDesktop:
                 return None
             same = self._shot is not None and (shot.jpeg, shot.region) == (self._shot.jpeg, self._shot.region)
             if not same or self._acted or self._reading is None:
-                self._reading = self.reader.read(app) if app else Reading([], [])
-                self._acted = False
+                before, self._reading = self._reading, self.reader.read(app) if app else Reading([], [])
+                self._acted = self._reading.failed  # then read it again next time
+                if self._reading.failed:
+                    if before is None:
+                        self._reading = None
+                        continue  # where its password fields are is not known yet
+                    self._reading = replace(self._reading, passwords=before.passwords)
             # The fields are read after the picture was taken: one that
             # appeared in between is painted over before anything is sent.
             missing = [p for p in self._reading.passwords if p not in masks]
@@ -114,7 +125,7 @@ class RealDesktop:
         c = c or self.reader.focused(app)
         if not isinstance(c, Control):
             return None
-        out = {"role": c.role, "title": c.name or c.help or c.ancestor}
+        out = {"role": c.engine_role, "title": c.name or c.help or c.ancestor}
         if c.dialog:
             out["context"] = c.dialog
         return out
@@ -135,13 +146,29 @@ class RealDesktop:
         actor = self.drive if mode == "drive" else self.background
         if mode == "drive":
             self._front_for_drive(app)
+        before = self._addresses(app) if _is_link(cmd, app, reading, control, mapping) else []
         try:
-            return actor.run(cmd, app, reading, control, mapping, stop, visible_only=visible_only)
+            via = actor.run(cmd, app, reading, control, mapping, stop, visible_only=visible_only)
         except comtypes.COMError as exc:
             # The app closed or changed under us, or it runs as administrator.
             raise Refused("stale_target") from exc
         except OSError as exc:
             raise Refused(f"failed: {exc.strerror or exc}") from exc
+        if before:
+            self._wait_for_next_page(app, before, stop)
+        return via
+
+    def _addresses(self, app: App) -> list[str]:
+        return [address for address, _ in self.reader.pages(app)]
+
+    def _wait_for_next_page(self, app: App, before: list[str], stop: Event) -> None:
+        """A site may take seconds to follow a link. Seeing the old page
+        meanwhile, the model would press the link again."""
+        end = time.monotonic() + _LINK_S
+        while time.monotonic() < end and not stop.wait(0.15):
+            now = self._addresses(app)
+            if now and now != before:
+                return self._wait_for_page(app, now[0], stop)
 
     def _front_for_drive(self, app: App) -> None:
         """The request was typed in our own panel: give the app its keyboard back."""
@@ -149,20 +176,60 @@ class RealDesktop:
         if not windows.in_front(app) and (not hwnd or windows.pid_of(hwnd) == os.getpid()):
             windows.bring_to_front(app)
 
-    def open(self, name: str, front: bool) -> launch.Opened:
+    def open(self, name: str, front: bool, stop: Event | None = None) -> launch.Opened:
+        """In Background the app comes forward only if the user is not busy
+        in another window: covered browsers stop drawing their pages, and
+        people like to see what they asked for."""
         self._acted = True
         self.background.release()
-        return launch.open_target(name, front)
+        if not front and windows.idle_seconds() >= _IDLE_S:
+            front = None
+        opened = launch.open_target(name, front)
+        if opened.kind == "url" and opened.app:
+            self._wait_for_page(opened.app, name, stop or Event())
+        return opened
+
+    def _wait_for_page(self, app: App, link: str, stop: Event) -> None:
+        """Until there is something on the page and it stopped growing. A
+        browser that was covered all along draws and lists nothing of it, so
+        it comes forward as soon as the user pauses."""
+        host = (urlsplit(link).hostname or "").removeprefix("www.")
+        start, last, same = time.monotonic(), 0, 0
+        shown = windows.in_front(app)  # once is enough: the user may have gone back to their window
+        while (passed := time.monotonic() - start) < _PAGE_S and not stop.is_set():
+            if not shown and windows.idle_seconds() >= _IDLE_S:
+                shown = windows.bring_to_front(app)
+            # At first the browser may still show the page it was on.
+            rects = [r for a, r in self.reader.pages(app) if host in (urlsplit(a).hostname or "") or passed > 5]
+            count = 0
+            if rects:
+                inside = [c for c in self.reader.read(app).controls if c.role != "document"]
+                count = sum(any(is_under(c.rect, [r]) for r in rects) for c in inside)
+            enough = count >= 3 or count and passed > 6  # some pages hold a single line
+            same = same + 1 if enough and abs(count - last) <= count * 0.03 else 0
+            if same == 2:
+                return
+            last = count
+            stop.wait(0.35)
 
     def reveal(self, app: App) -> None:
         """Show what was opened behind the user's window, but never pull that
         window away from somebody who is typing or clicking in it."""
         if windows.in_front(app) or not windows.still_running(app):
             return
-        if windows.idle_seconds() < 1.5 or not windows.bring_to_front(app):
+        if windows.idle_seconds() < _IDLE_S or not windows.bring_to_front(app):
             windows.flash(app)
 
     def release(self) -> list[str]:
         self.background.release()
         return self.drive.release()
 
+
+def _is_link(cmd, app: App, reading: Reading, control: Control | None, mapping) -> bool:
+    if cmd.verb == "click" and mapping is not None:
+        x, y = mapping.to_global(cmd.args["x"], cmd.args["y"])
+        win = windows.app_window_at(app, x, y)
+        control = controls.at(reading, win.hwnd, x, y) if win else None
+    elif cmd.verb != "el_press":
+        return False
+    return control is not None and control.role == "link"

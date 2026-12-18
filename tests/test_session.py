@@ -60,7 +60,7 @@ class FakeDesktop:
             raise Refused(self.fail)
         return "ax-press"
 
-    def open(self, name, front):
+    def open(self, name, front, stop=None):
         self.opened.append((name, front))
         return Opened("app", MAIL, "Mail")
 
@@ -569,5 +569,37 @@ def test_engine_errors_reach_the_user():
         r = Rig()
         await r.event("error", code="missing_key", message="No key for OpenAI. Paste it in Settings.")
         assert r.told("problem") == [{"text": "No key for OpenAI. Paste it in Settings."}]
+
+    run(go())
+
+
+# ------------------------------------------------------------------ when it gives up
+@pytest.mark.parametrize(
+    "code, words", [("background_keys", "Drive"), ("secure_field", "password"), ("app_not_responding", "did not answer")]
+)
+def test_a_stop_after_a_refusal_says_why(code, words, caplog):
+    async def go():
+        r = await Rig("background").started()
+        r.desktop.fail = code
+        await r.command('type "my secret"')
+        await r.event("error", code="stopped", message="Task stopped: command failed or denied")
+        text = r.told("problem")[-1]["text"]
+        assert words in text and "command failed" not in text
+        assert code in caplog.text and "my secret" not in caplog.text
+        await r.s.close()
+
+    run(go())
+
+
+def test_a_refusal_it_worked_around_is_not_the_reason():
+    async def go():
+        r = await Rig("background").started()
+        r.desktop.fail = "background_keys"
+        await r.command("press return")
+        r.desktop.fail = None
+        await r.command("press #1", **ELEMENT)
+        await r.event("error", code="stopped", message="Task stopped: command failed or denied")
+        assert "Drive" not in r.told("problem")[-1]["text"]
+        await r.s.close()
 
     run(go())

@@ -3,6 +3,7 @@
 import base64
 import math
 import os
+import re
 import uuid
 from contextlib import suppress
 from io import BytesIO
@@ -19,6 +20,9 @@ from ..platforms import resolve_platform
 from ..act.keys import normalize_key
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
 from ..tasks.routines import Recording
+
+# Agentico: "Pause", "Pause (k)", "Mettre en pause (k)", "Pausar", "Pausieren": nothing but pausing.
+_PAUSE = re.compile(r"(mettre en )?(pause|pausa|pausar|pausieren|anhalten)( video| la vidéo)?\s*(\(\w+\))?$", re.I)
 
 
 def target(cmd, frame):
@@ -528,6 +532,10 @@ class SessionBrain(Brain):
             return  # past this turn's mouse-drawing limit: no command id, the run goes on next turn
         if self.refuses_long_type(cmd, timing, assessment):
             return  # too long for Windows Drive: no command id, the model splits it next turn
+        if self.refuses_unseen_page(cmd, timing, assessment):
+            return  # written before anybody saw the page: no command id, the model looks first
+        if self.refuses_pause(cmd, timing, assessment):
+            return  # it plays already: no command id, the model thinks again
         if not s.local:
             self.executor.held.keys = list(s.state.get("held", []))
         s.serial += 1
@@ -589,6 +597,57 @@ class SessionBrain(Brain):
                     x, y = ("x1", "y1") if cmd.verb == "drag" else ("x", "y")
                     hit = self._hit(cmd.args[x], cmd.args[y])
                 self.recording.acknowledge(cmd, hit)
+
+    def refuses_unseen_page(self, cmd, timing, assessment) -> bool:
+        """After `open "https://..."` the rest of that turn is a guess: the
+        model has not seen the page. Skip it from the first line that would
+        act, without asking the user about it."""
+        if not self._unseen_page or cmd.verb not in MUTATING or cmd.verb in ("open", "release"):
+            return False
+        self._skip_rest(cmd, timing, assessment, "unseen_page", "written before the page was seen")
+        self.feedback.append(
+            "The page is open. The lines you wrote after open did not run, because you had not seen the page yet. "
+            "Now look at the page and its elements, then go on."
+        )
+        return True
+
+    def refuses_pause(self, cmd, timing, assessment) -> bool:
+        """Asked to play a video that plays by itself, models press its Pause
+        button and say it is playing, whatever the prompt tells them. The
+        first such line of a task does not run and they are told why; when
+        the user did ask to pause, they write it again."""
+        if self._pause_explained or self.executor.s.mode not in ("background", "drive"):
+            return False
+        if cmd.verb == "el_press":
+            el = cmd.args["element"]
+        elif cmd.verb == "click":
+            el = self._hit(cmd.args["x"], cmd.args["y"])
+        else:
+            return False
+        name = (el or {}).get("title") or ""
+        if not _PAUSE.match(name):
+            return False
+        self._pause_explained = True
+        self._skip_rest(cmd, timing, assessment, "pause", "it is playing already")
+        self.feedback.append(
+            f"{cmd.raw} did not run: the button {name!r} means that it is playing now, and pressing it would stop it. "
+            "If it should play, it already does: write done. Only if the task is to pause or stop it, write the same "
+            "line again."
+        )
+        return True
+
+    def _skip_rest(self, cmd, timing, assessment, event, why) -> None:
+        """This line and the ones after it in the same reply do not run."""
+        self._not_run(cmd)
+        if assessment is not None:
+            assessment.cancel()
+        timing.dispatched_t = self.clock.now()
+        timing.extra["verdict"] = "deny"
+        self.confirmed.append(f"{cmd.verb} (skipped: {why})")
+        self._log(event, verb=cmd.verb)
+        self._finish_timing(timing)
+        self._done_summary = None
+        self._refused_turn = True
 
     def refuses_long_type(self, cmd, timing, assessment) -> bool:
         """A Windows Drive `type` line over WINDOWS_DRIVE_TYPE_CHARS is refused

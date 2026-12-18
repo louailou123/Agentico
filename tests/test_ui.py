@@ -277,6 +277,13 @@ def test_time_running_out_is_a_no(ask):
     [
         ('press #4 (button "Send")', "Press the button “Send”?"),
         ("press cmd+return", "Press Cmd+Enter?"),
+        ('type "battlefield 1\\n"', "Type “battlefield 1” and press Enter?"),
+        ('type #26 "hi"', "Type “hi”?"),
+        ("press return (the focused element is unknown)", "Press Enter? I can't tell what it will do there."),
+        (
+            'press return (the focused element is combobox "Message", where Return may send)',
+            "Press Enter in “Message”? It may send what is written there.",
+        ),
         ("something new", "Go ahead with this?\nsomething new"),
     ],
 )
