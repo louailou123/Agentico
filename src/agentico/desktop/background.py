@@ -30,6 +30,8 @@ _WM_CHAR, _WM_KEYDOWN, _WM_KEYUP = 0x102, 0x100, 0x101
 _BUTTONS = {"left": (0x201, 0x202, 0x203, 1), "right": (0x204, 0x205, 0x206, 2), "middle": (0x207, 0x208, 0x209, 16)}
 _EDIT = ("edit", "richedit", "scintilla", "tmemo", "tedit")
 FIELDS = ("field", "document")
+# Browsers, Electron apps, Firefox, Store and WinUI apps
+_OWN_FOCUS = ("Chrome_WidgetWin", "Mozilla", "ApplicationFrame", "Windows.UI.Core", "WinUI")
 
 
 def is_under(rect, rects) -> bool:
@@ -172,9 +174,11 @@ class Background:
             raise Refused("no_frame_mapping")
         x, y = mapping.to_global(a["x"], a["y"])
         win = self._window(app, x, y, visible_only)
+        dx, dy = mapping.scale_delta(a["dx"], a["dy"])
+        if self._scroll_pane(win.hwnd, x, y, dx, dy):
+            return "ax-press"
         child, _ = _deepest(win.hwnd, x, y)
         where = _point(round(x), round(y))  # wheel messages carry screen positions
-        dx, dy = mapping.scale_delta(a["dx"], a["dy"])
         for amount, message in ((-dy, 0x20A), (dx, 0x20E)):
             if amount:
                 # 100 pixels is about one notch of a wheel.
@@ -182,6 +186,30 @@ class Background:
                 if not user32.PostMessageW(child, message, (notches * 120 & 0xFFFF) << 16, where):
                     raise Refused("background_focus")
         return "pid-events"
+
+    def _scroll_pane(self, hwnd: int, x: float, y: float, dx: float, dy: float) -> bool:
+        """Scroll the innermost pane at the point that can move that way."""
+        panes = []
+        try:
+            for e, r in self.reader.scrollable(hwnd):
+                if r[0] <= x < r[2] and r[1] <= y < r[3]:
+                    panes.append(((r[2] - r[0]) * (r[3] - r[1]), e, r))
+        except (comtypes.COMError, OSError):
+            return False
+        for _, e, r in sorted(panes, key=lambda p: p[0]):
+            p = _pattern(e, U.UIA_ScrollPatternId, U.IUIAutomationScrollPattern)
+            if p is None:
+                continue
+            try:
+                to_x = _percent(p.CurrentHorizontalScrollPercent, p.CurrentHorizontalViewSize, r[2] - r[0], dx)
+                to_y = _percent(p.CurrentVerticalScrollPercent, p.CurrentVerticalViewSize, r[3] - r[1], dy)
+                if to_x == to_y == -1:
+                    continue  # at its end already: the pane around it moves, as with a wheel
+                p.SetScrollPercent(to_x, to_y)
+                return True
+            except comtypes.COMError:
+                continue
+        return False
 
     # ------------------------------------------------------------------ keyboard
     def _find_field(self, app: App) -> None:
@@ -219,8 +247,11 @@ class Background:
             before = "" if self.all_selected else p.CurrentValue or ""
             p.SetValue(before + text)
             self.all_selected = False
-            if text and (p.CurrentValue or "") == before:
-                raise Refused("background_focus")  # it took the call and changed nothing
+            end = time.monotonic() + 1.0  # a browser applies it a moment later
+            while text and (p.CurrentValue or "") == before:
+                if time.monotonic() > end:
+                    raise Refused("background_focus")  # it took the call and changed nothing
+                time.sleep(0.02)
         except comtypes.COMError as exc:
             raise Refused("background_focus") from exc
         return "ax-value"
@@ -249,6 +280,8 @@ class Background:
         if not hwnd:
             if not wins:
                 raise Refused("no_target_app")
+            if wins[0].cls.startswith(_OWN_FOCUS) and not in_front(app):
+                raise Refused("background_keys")  # they drop keys while another window is in front
             hwnd = _keyboard_window(wins[0].hwnd)
         for k in mains:
             vk = VK_NAMES.get(k)
@@ -277,6 +310,16 @@ def _edit_window(c: Control) -> int:
     except comtypes.COMError:
         return 0
     return hwnd if hwnd and class_name(hwnd).lower().startswith(_EDIT) else 0
+
+
+def _percent(now: float, view: float, size: int, delta: float) -> float:
+    """Where a scroll bar goes for `delta` pixels; -1 leaves it alone.
+    `view`: what part of the content shows, in percent."""
+    if not delta or now < 0 or not 0 < view < 100:
+        return -1
+    hidden = size * (100 - view) / view
+    to = min(100.0, max(0.0, now + delta / hidden * 100))
+    return -1 if abs(to - now) < 0.01 else to
 
 
 def _press_classic_button(c: Control) -> bool:

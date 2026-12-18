@@ -119,6 +119,14 @@ def test_scroll_reaches_the_app(app, back):
     assert app.saw("wheel") == "wheel -360"
 
 
+def test_scroll_distance_in_percent():
+    from agentico.desktop.background import _percent
+
+    assert _percent(0, 25, 600, 900) == 50  # 600 of 2400 pixels show: 1800 are hidden
+    assert _percent(90, 25, 600, 900) == 100 and _percent(100, 25, 600, 900) == -1
+    assert _percent(0, 25, 600, -50) == -1 and _percent(-1, 100, 600, 50) == -1
+
+
 def test_a_password_field_is_refused(back):
     refused("secure_field", back, f"click {back.xy(back.reading.passwords[0])}")
 

@@ -90,6 +90,7 @@ class Reader:
         shown = self.uia.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)
         password = self.uia.CreatePropertyCondition(U.UIA_IsPasswordPropertyId, True)
         self._wanted = self.uia.CreateOrCondition(password, self.uia.CreateAndCondition(types, shown))
+        self._scrolls = self.uia.CreatePropertyCondition(U.UIA_IsScrollPatternAvailablePropertyId, True)
 
     # ------------------------------------------------------------------ reading
     def read(self, app: App) -> Reading:
@@ -199,6 +200,16 @@ class Reader:
             return self._control(e, 0) if e and e.CurrentProcessId == app.pid else None
         except (comtypes.COMError, OSError, ValueError):
             return None
+
+    def scrollable(self, hwnd: int) -> list[tuple[Any, Rect]]:
+        """The panes of a window that can scroll."""
+        found = self.uia.ElementFromHandle(hwnd).FindAllBuildCache(U.TreeScope_Subtree, self._scrolls, self.request)
+        out = []
+        for i in range(min(found.Length, 100)):
+            e = found.GetElement(i)
+            r = e.CachedBoundingRectangle
+            out.append((e, (r.left, r.top, r.right, r.bottom)))
+        return out
 
 
 def at(reading: Reading, hwnd: int, x: float, y: float) -> Control | None:
