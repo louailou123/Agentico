@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentico"
+version = "0.1.0"
+description = "Talk to your Windows PC: an agent that sees your screen and does the task"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  # The engine's own pins, for the parts Agentico runs.
+  "httpx==0.29.0",
+  "websockets==15.0.1",
+  "python-socks==3.2.2",
+  "msgpack==1.2.4",
+  "cryptography==51.0.1",
+  "pillow==13.0.0",
+  # The Windows app.
+  "mss==10.2.0",
+  "comtypes>=1.4.11",
+  "sounddevice==0.5.6",
+  "PySide6-Essentials>=6.9",
+  # Speech to text on this PC (the engine's `local-stt` pins).
+  "onnx-asr==0.13.0",
+  "onnxruntime==1.23.2",
+  "numpy==2.5.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9"]
+
+[project.gui-scripts]
+agentico = "agentico.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src", "engine"]
+
+[tool.setuptools.package-data]
+freefall = ["*.json"]
+agentico = ["assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

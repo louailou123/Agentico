@@ -1,0 +1,8 @@
+Agentico
+Copyright (c) 2026 Agentico contributors. MIT License, see LICENSE.
+
+The folder `engine/` is the engine of Freefall (https://github.com/walidboulanouar/freefall),
+Copyright (c) 2026 Freefall contributors. MIT License, see engine/LICENSE.
+What was changed is listed in engine/CHANGES.md.
+
+Agentico is a separate project and is not affiliated with Freefall.
