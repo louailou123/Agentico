@@ -30,7 +30,7 @@ def timeout_for(url: str) -> httpx.Timeout:
     return LOCAL_TIMEOUT if host and _is_loopback(host) else DEFAULT_TIMEOUT
 
 
-USER_AGENT = "freefall/0.1"
+USER_AGENT = "agentico/0.1"
 
 # base URL -> (event loop, pooled client). An httpx.AsyncClient belongs to
 # the loop that first used it (its pool holds loop-owned sockets and locks),
@@ -117,11 +117,9 @@ async def _sse_data(resp: httpx.Response) -> AsyncIterator[str | None]:
 def model_not_found_hint(model_spec: str) -> str:
     """After a 404: which model Freefall asked for, and where that name is
     set (public #1276: a config model that was not the one used)."""
-    vendor = model_spec.partition(":")[0]
     return (
-        f' Freefall asked this server for the model "{model_spec}", from the `provider` setting.'
-        " Pick a model the server has: in the app, Settings > Models; in ~/.config/freefall/config.toml,"
-        f' provider = "{vendor}:<model name>".'
+        f' Agentico asked this server for the model "{model_spec}", from the `provider` setting.'
+        " Pick another model in Settings."
     )
 
 

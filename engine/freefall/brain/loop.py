@@ -729,7 +729,7 @@ class Brain:
                     self._finish_timing(timing)
                     return
                 self.confirmed.append(f"{cmd.as_written} (refused: background mode)")
-                can_open = self.cfg.app_client and resolve_platform(self.cfg.platform) == "macos"
+                can_open = self.cfg.app_client and resolve_platform(self.cfg.platform) in ("macos", "windows")
                 how = (
                     'To launch or switch to an app write open "App Name".'
                     if can_open
@@ -2360,7 +2360,7 @@ class Brain:
         if first is None:
             return RunResult(
                 "error",
-                error="no frames captured (Screen Recording permission? The Mac app also holds frames while Accessibility is off or a focused password field cannot be hidden)",
+                error="Agentico got no picture of the screen",
             )
         utterance = self.transcript[-1] if self.transcript else task
         await self.ground_target(utterance, self.ring.newest() or first)

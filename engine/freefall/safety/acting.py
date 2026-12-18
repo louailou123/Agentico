@@ -19,6 +19,8 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from pathlib import Path
+
+from ..home import home
 from typing import Iterator
 
 try:
@@ -32,7 +34,7 @@ except ImportError:  # macOS and Linux: fcntl.flock above
 
 FILE_NAME = "acting.lock"
 MESSAGE = (
-    "Another Freefall agent is acting on this computer. Stop it first (Esc twice, or Stop in the app), then try again."
+    "Another Agentico task is acting on this computer. Stop it first (Esc twice, or Stop in the app), then try again."
 )
 
 
@@ -51,14 +53,14 @@ class LockUnavailable(AgentActing):
     def __init__(self, exc: OSError):
         why = exc.strerror or type(exc).__name__
         super().__init__(
-            f"Freefall cannot create its acting lock ({why}), so it will not act. "
+            f"Agentico cannot create its acting lock ({why}), so it will not act. "
             "Check that your home folder is writable, then try again."
         )
 
 
 def lock_path() -> Path:
     """Fixed per user: a run cannot pick another lock with --data-dir."""
-    return Path.home() / ".freefall" / FILE_NAME
+    return home() / FILE_NAME
 
 
 def _try_lock(fd: int) -> bool:

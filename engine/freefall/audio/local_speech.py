@@ -29,20 +29,21 @@ from typing import Callable, Iterable
 
 import httpx
 
+from ..home import home
+
 RATE = 16_000
 THREADS = 4  # more is slower for Parakeet on the machines measured
 CHUNK = 1 << 20
 
 
 UNSUPPORTED = (
-    "On-device speech needs Python 3.12 or 3.13; Freefall runs on "
-    f"{sys.version_info[0]}.{sys.version_info[1]} here. Install Python 3.13, delete the .venv folder in the Freefall folder, then run: make app"
+    "On-device speech needs Python 3.12 or 3.13; Agentico runs on "
+    f"{sys.version_info[0]}.{sys.version_info[1]} here. Run install.ps1 in the Agentico folder again."
 )
 
 
 NO_RUNTIME = (
-    "On-device speech is not part of this brain (the local-stt extra). Freefall.dmg includes it; "
-    "for a source install with Python 3.12 or 3.13, run in the Freefall folder: make app"
+    "Speech on this PC is not installed. Run install.ps1 in the Agentico folder again, then restart Agentico."
 )
 
 
@@ -178,9 +179,7 @@ def models_root() -> Path:
     root = os.environ.get("FREEFALL_MODELS_DIR")
     if root:
         return Path(root).expanduser()
-    if sys.platform == "darwin":
-        return Path.home() / "Library/Application Support/Freefall/models"
-    return Path.home() / ".freefall/models"
+    return home() / "models"
 
 
 def model_dir(spec: str) -> Path:

@@ -239,7 +239,7 @@ class MissingKey(ValueError):
         if os.environ.get("FREEFALL_APP_KEYS") is not None:
             # Freefall.app started this brain (cli.APP_KEYS_ENV) and strips
             # inherited keys from it: a variable would never reach it.
-            super().__init__(f"No key for {name}. Paste it in Settings > Models.")
+            super().__init__(f"No key for {name}. Paste it in Settings.")
         elif platform == "windows":
             # The Windows client has no settings screen. The brain keeps the
             # user's environment, and setx keeps the key for every later start.

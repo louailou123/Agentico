@@ -6,4 +6,12 @@ The folder keeps its original name so upstream changes are easy to compare.
 
 ## Changes made for Agentico
 
-None yet.
+| Where | What |
+|---|---|
+| `home.py` (new), `config.py`, `server/__init__.py`, `safety/acting.py`, `audio/local_speech.py`, `providers/chatgpt.py` | All data and settings are in `~/.agentico` (`AGENTICO_HOME` overrides it). `~/.freefall`, `~/.config/freefall` and `./freefall.toml` are never read. |
+| `brain/prompt.py`, `brain/loop.py` | On Windows the model is told about `open "Name"`, as upstream does on the Mac. |
+| `brain/prompt.py`, `server/session.py` | On Windows the model is told how Background mode works. |
+| `server/session.py` (`reads_elements`) | The app that started the engine may send the controls of the app being worked on while it shares the whole screen. Upstream accepts them only with one shared app. Any other client is still refused. |
+| `providers/*`, `server/*`, `instant.py`, `brain/*` | It calls itself Agentico to the user and to model providers. |
+
+The safety gate's rules (`safety/gate.py`) are unchanged.

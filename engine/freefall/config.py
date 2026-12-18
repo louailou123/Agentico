@@ -22,6 +22,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from .home import home
+
 # vendor -> env var names tried in order
 DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "openai": ["OPENAI_API_KEY"],
@@ -70,10 +72,14 @@ FREEFALL_ENVS = {
 # path that is a device or a runaway file cannot be pulled into memory.
 MAX_CONFIG_BYTES = 1024 * 1024
 CWD_CONFIG = Path("freefall.toml")
-CONFIG_PATHS = [
-    Path.home() / ".config" / "freefall" / "config.toml",
-    CWD_CONFIG,
-]
+
+
+def config_paths() -> list[Path]:
+    """Agentico: one file in its own folder. Never ./freefall.toml, never an
+    installed Freefall's settings."""
+    return [home() / "engine.toml"]
+
+
 # A config file in the working directory can ride along with a cloned repo.
 # It may not reroute API traffic, screen frames or voice (provider, stt,
 # live_provider, grounder, decider), pick which env vars are
@@ -288,7 +294,7 @@ class Config:
     # storage
     runs_dir: str = "runs"
     log_sessions: bool = False  # serve: write one JSONL timing log per app session to runs_dir
-    data_dir: str = str(Path.home() / ".freefall")
+    data_dir: str = field(default_factory=lambda: str(home()))
     # Per-app notes (data_dir/app-notes.json, `freefall notes`): sent to the
     # model only for the app they are written for. False: never sent. A
     # client can turn them off per session (session.create `app_notes: false`).
@@ -546,7 +552,7 @@ def load_config(
     --app-provider`): see `_app_provider`."""
     cfg = Config()
     named: set[str] = set()
-    paths = [Path(path).expanduser()] if path is not None else CONFIG_PATHS
+    paths = [Path(path).expanduser()] if path is not None else config_paths()
     for p in paths:
         if not p.is_file():
             if path is None:
