@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import ctypes
 import os
+import time
 from ctypes import wintypes as w
 from dataclasses import dataclass, field
 from functools import lru_cache
+
+from freefall.act.windows import INPUT, _key_input
 
 from .win32 import (
     DWMWA_CLOAKED,
@@ -251,3 +254,33 @@ def pointer() -> tuple[int, int]:
     p = w.POINT()
     user32.GetCursorPos(ctypes.byref(p))
     return p.x, p.y
+
+
+def bring_to_front(app: App) -> bool:
+    wins = app_windows(app)
+    hwnd = wins[0].hwnd if wins else _minimized(app)
+    if not hwnd:
+        return False
+    if user32.IsIconic(hwnd):
+        user32.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+    return to_front(hwnd, app)
+
+
+def _minimized(app: App) -> int:
+    for h in _top_level():
+        if user32.IsWindowVisible(h) and user32.IsIconic(h) and title(h) and app_of(h) == app:
+            return h
+    return 0
+
+
+def to_front(hwnd: int, app: App) -> bool:
+    """Windows lets a program do this only after input that was its own, so
+    tap a key that does nothing first."""
+    for _ in range(10):
+        if in_front(app):
+            return True
+        tap = (INPUT * 2)(_key_input(vk=0xE8), _key_input(vk=0xE8, flags=2))  # an unassigned key
+        user32.SendInput(2, tap, ctypes.sizeof(INPUT))
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.05)
+    return in_front(app)

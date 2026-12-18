@@ -382,6 +382,12 @@ RECOVERY_HINTS = {
     "background_focus": "focusing that element would bring its app to the front, which Background mode never "
     "does. Click it by its position, or type into it with type #N; if it really needs focus, say so with say "
     "and ask the user to switch to Drive mode.",
+    # Agentico's client adds these; nothing was posted for any of them either.
+    "background_keys": "that shortcut or pointer action cannot reach an app in the background. Use a menu or a "
+    "button of the app instead; if only a shortcut will do, say so and ask the user to switch to Drive mode.",
+    "off_target_window": "that point is not in the app you are working in. If the task needs the app shown there, "
+    'write open "App name" first.',
+    "open_no_window": "it was started but showed no window. Look at the next screenshot before you try again.",
 }
 MAX_RECOVERIES = 2  # refusals in a row before the task stops
 FOCUS_REPORT_LAG_S = 1.2  # a client.state this long after a focus move reflects it

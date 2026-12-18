@@ -1,3 +1,4 @@
+import ctypes
 import os
 import subprocess
 import sys
@@ -71,3 +72,24 @@ def app(make_app):
 def own_data_folder(monkeypatch, tmp_path):
     """No test reads or writes the user's real ~/.agentico."""
     monkeypatch.setenv("AGENTICO_HOME", str(tmp_path / "home"))
+
+
+class _LastInput(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+
+def idle_seconds():
+    info = _LastInput(ctypes.sizeof(_LastInput))
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info))
+    return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000
+
+
+@pytest.fixture
+def alone():
+    """For tests that bring a window to the front: never while somebody is
+    using the PC. It would get in their way, and their input in the test's."""
+    end = time.monotonic() + 8
+    while idle_seconds() < 4:
+        if time.monotonic() > end:
+            pytest.skip("somebody is using this PC")
+        time.sleep(0.5)

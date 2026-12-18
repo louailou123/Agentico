@@ -12,6 +12,7 @@ The folder keeps its original name so upstream changes are easy to compare.
 | `brain/prompt.py`, `brain/loop.py` | On Windows the model is told about `open "Name"`, as upstream does on the Mac. |
 | `brain/prompt.py`, `server/session.py` | On Windows the model is told how Background mode works. |
 | `server/session.py` (`reads_elements`) | The app that started the engine may send the controls of the app being worked on while it shares the whole screen. Upstream accepts them only with one shared app. Any other client is still refused. |
+| `server/dispatch.py` (`RECOVERY_HINTS`) | Three more refusals the model may work around: `background_keys`, `off_target_window`, `open_no_window`. Nothing was done for any of them. |
 | `providers/*`, `server/*`, `instant.py`, `brain/*` | It calls itself Agentico to the user and to model providers. |
 
 The safety gate's rules (`safety/gate.py`) are unchanged.
