@@ -12,6 +12,7 @@ from ctypes import wintypes as w
 from dataclasses import dataclass
 
 import mss
+from mss.exception import ScreenShotError
 from PIL import Image, ImageDraw
 
 from .win32 import PW_RENDERFULLCONTENT, gdi32, user32
@@ -57,14 +58,19 @@ def _finish(im: Image.Image, region: Rect, masks: list[Rect]) -> Shot:
 _screen = None
 
 
-def screen(region: Rect, masks: list[Rect]) -> Shot:
-    """What is on the screen there. Agentico's own windows are left out
+def screen(region: Rect, masks: list[Rect]) -> Shot | None:
+    """What is on the screen there, or None when Windows gives nothing (the
+    PC is locked, or just woke up). Agentico's own windows are left out
     (WDA_EXCLUDEFROMCAPTURE). Call from one thread only."""
     global _screen
     if _screen is None:
         _screen = mss.MSS()
     left, top, right, bottom = region
-    raw = _screen.grab({"left": left, "top": top, "width": right - left, "height": bottom - top})
+    try:
+        raw = _screen.grab({"left": left, "top": top, "width": right - left, "height": bottom - top})
+    except (ScreenShotError, OSError):
+        _screen = None  # a fresh one next time: its handles can be dead after a display change
+        return None
     return _finish(Image.frombytes("RGB", raw.size, bytes(raw.bgra), "raw", "BGRX"), region, masks)
 
 

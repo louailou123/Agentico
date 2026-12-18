@@ -5,9 +5,15 @@ from __future__ import annotations
 import ctypes
 import faulthandler
 import logging
+import os
 import sys
 import threading
 from logging.handlers import RotatingFileHandler
+
+
+# The little arithmetic done here needs one thread; numpy would otherwise
+# reserve memory for one per processor core.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 
 def _keep_a_log() -> None:

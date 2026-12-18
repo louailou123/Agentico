@@ -147,3 +147,16 @@ def test_a_look_at_one_app_holds_nothing_of_another(make_app):
     assert look.shot.region == windows.rect_of(app.hwnd)
     app.close()
     assert d.look(app.app, "app", "background") is None
+
+
+def test_a_locked_screen_gives_no_picture_and_comes_back(monkeypatch):
+    from mss.exception import ScreenShotError
+
+    class Locked:
+        def grab(self, _):
+            raise ScreenShotError("BitBlt failed")
+
+    monkeypatch.setattr(capture, "_screen", Locked())
+    region = windows.monitors()[0].rect
+    assert capture.screen(region, []) is None
+    assert capture.screen(region, []).region == region
