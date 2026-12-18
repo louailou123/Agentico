@@ -1,0 +1,253 @@
+"""Which apps and windows there are."""
+
+from __future__ import annotations
+
+import ctypes
+import os
+from ctypes import wintypes as w
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+from .win32 import (
+    DWMWA_CLOAKED,
+    DWMWA_EXTENDED_FRAME_BOUNDS,
+    ENUMPROC,
+    GA_ROOT,
+    GWL_EXSTYLE,
+    MONITORPROC,
+    WS_EX_TRANSPARENT,
+    class_name,
+    dwmapi,
+    kernel32,
+    title,
+    user32,
+)
+
+Rect = tuple[int, int, int, int]  # left, top, right, bottom, in screen pixels
+
+# The desktop and the taskbar are not an app the user is working in.
+SHELL = {
+    "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow",
+    "TopLevelWindowForOverflowXamlIsland", "XamlExplorerHostIslandWindow", "ForegroundStaging",
+}  # fmt: skip
+_FRAME_HOST = "ApplicationFrameWindow"  # a Store app's outer window belongs to another process
+
+
+@dataclass(frozen=True)
+class App:
+    """One running program. The start time tells a reused process id apart."""
+
+    pid: int
+    started: int
+    exe: str
+    name: str = field(compare=False)
+
+
+@dataclass(frozen=True)
+class Window:
+    hwnd: int
+    rect: Rect
+    cls: str
+    title: str = ""
+
+
+@dataclass(frozen=True)
+class Monitor:
+    id: int
+    rect: Rect
+    primary: bool
+
+
+def _process(pid: int) -> tuple[int, str] | None:
+    """(start time, exe path) of a running process, None when it is gone."""
+    h = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        code = w.DWORD()
+        if not kernel32.GetExitCodeProcess(h, ctypes.byref(code)) or code.value != 259:  # STILL_ACTIVE
+            return None
+        t = [w.FILETIME() for _ in range(4)]
+        kernel32.GetProcessTimes(h, *(ctypes.byref(x) for x in t))
+        size = w.DWORD(1024)
+        buf = ctypes.create_unicode_buffer(size.value)
+        kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
+        return t[0].dwHighDateTime << 32 | t[0].dwLowDateTime, buf.value
+    finally:
+        kernel32.CloseHandle(h)
+
+
+_version = ctypes.WinDLL("version")
+_version.GetFileVersionInfoSizeW.argtypes = [w.LPCWSTR, ctypes.c_void_p]
+_version.GetFileVersionInfoW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, ctypes.c_void_p]
+_version.VerQueryValueW.argtypes = [ctypes.c_void_p, w.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(w.UINT)]
+
+
+@lru_cache(maxsize=128)
+def _friendly_name(exe: str) -> str:
+    """"Google Chrome", from the program's own description; else its file name."""
+    stem = os.path.splitext(os.path.basename(exe))[0]
+    size = _version.GetFileVersionInfoSizeW(exe, None)
+    if not size:
+        return stem
+    data = ctypes.create_string_buffer(size)
+    p, n = ctypes.c_void_p(), w.UINT()
+    if (
+        not _version.GetFileVersionInfoW(exe, 0, size, data)
+        or not _version.VerQueryValueW(data, "\\VarFileInfo\\Translation", ctypes.byref(p), ctypes.byref(n))
+        or n.value < 4
+    ):
+        return stem
+    lang, page = ctypes.cast(p, ctypes.POINTER(w.WORD * 2)).contents
+    key = f"\\StringFileInfo\\{lang:04x}{page:04x}\\FileDescription"
+    if not _version.VerQueryValueW(data, key, ctypes.byref(p), ctypes.byref(n)) or not n.value:
+        return stem
+    return ctypes.wstring_at(p.value).strip() or stem
+
+
+def pid_of(hwnd: int) -> int:
+    pid = w.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def _owner_pid(hwnd: int, cls: str | None = None) -> int:
+    if (cls or class_name(hwnd)) == _FRAME_HOST:
+        child = user32.FindWindowExW(hwnd, None, "Windows.UI.Core.CoreWindow", None)
+        if child:
+            return pid_of(child)
+    return pid_of(hwnd)
+
+
+def app_of(hwnd: int) -> App | None:
+    pid = _owner_pid(hwnd)
+    p = _process(pid) if pid else None
+    if p is None:
+        return None
+    started, exe = p
+    return App(pid, started, exe, _friendly_name(exe) if exe else "Unknown app")
+
+
+def still_running(app: App) -> bool:
+    p = _process(app.pid)
+    return p is not None and p[0] == app.started
+
+
+def rect_of(hwnd: int) -> Rect:
+    """What is drawn: without the invisible resize borders Windows adds."""
+    r = w.RECT()
+    if dwmapi.DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(r), ctypes.sizeof(r)) != 0:
+        user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def _shown(hwnd: int) -> bool:
+    if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+        return False
+    cloaked = w.DWORD()  # on another virtual desktop, or a Store app put to sleep
+    dwmapi.DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, ctypes.byref(cloaked), 4)
+    return not cloaked.value
+
+
+def _top_level() -> list[int]:
+    out: list[int] = []
+
+    @ENUMPROC
+    def each(hwnd, _):
+        out.append(hwnd)
+        return True
+
+    user32.EnumWindows(each, 0)
+    return out  # front to back
+
+
+def app_windows(app: App) -> list[Window]:
+    """The app's visible windows, front first. Empty when it has ended."""
+    if not still_running(app):
+        return []
+    out = []
+    for hwnd in _top_level():
+        if not _shown(hwnd):
+            continue
+        cls = class_name(hwnd)
+        if cls in SHELL or _owner_pid(hwnd, cls) != app.pid:
+            continue
+        r = rect_of(hwnd)
+        if r[2] - r[0] > 1 and r[3] - r[1] > 1:
+            out.append(Window(hwnd, r, cls, title(hwnd)))
+    return out
+
+
+def front_app() -> App | None:
+    """The app the user is working in: the front window that is not ours, not
+    the taskbar and not the desktop."""
+    for hwnd in _top_level():
+        if not _shown(hwnd) or not title(hwnd) or class_name(hwnd) in SHELL:
+            continue
+        if user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT:
+            continue  # an overlay of some tool
+        r = rect_of(hwnd)
+        if r[2] - r[0] < 80 or r[3] - r[1] < 40:
+            continue
+        app = app_of(hwnd)
+        if app is not None and app.pid != os.getpid():
+            return app
+    return None
+
+
+def in_front(app: App) -> bool:
+    hwnd = user32.GetForegroundWindow()
+    return bool(hwnd) and _owner_pid(hwnd) == app.pid
+
+
+def window_at(x: float, y: float) -> int | None:
+    """The top-level window the user sees at a point."""
+    hwnd = user32.WindowFromPoint(w.POINT(round(x), round(y)))
+    return user32.GetAncestor(hwnd, GA_ROOT) if hwnd else None
+
+
+def app_window_at(app: App, x: float, y: float) -> Window | None:
+    """The app's own window at a point, even when another app covers it."""
+    for win in app_windows(app):
+        left, top, right, bottom = win.rect
+        if left <= x < right and top <= y < bottom:
+            return win
+    return None
+
+
+def monitors() -> list[Monitor]:
+    out: list[Monitor] = []
+
+    @MONITORPROC
+    def each(_h, _dc, r, _):
+        r = r.contents
+        out.append(Monitor(len(out) + 1, (r.left, r.top, r.right, r.bottom), r.left == 0 and r.top == 0))
+        return True
+
+    user32.EnumDisplayMonitors(None, None, each, 0)
+    return out
+
+
+def monitor_of(app: App | None) -> Monitor:
+    """The screen showing most of the app's front window, else the pointer's."""
+    screens = monitors()
+    for win in app_windows(app)[:1] if app is not None else []:
+
+        def shared(m: Monitor, a: Rect = win.rect) -> int:
+            b = m.rect
+            return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+        best = max(screens, key=shared)
+        if shared(best):
+            return best
+    x, y = pointer()
+    for m in screens:
+        if m.rect[0] <= x < m.rect[2] and m.rect[1] <= y < m.rect[3]:
+            return m
+    return next((m for m in screens if m.primary), screens[0])
+
+
+def pointer() -> tuple[int, int]:
+    p = w.POINT()
+    user32.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
