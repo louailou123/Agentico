@@ -70,7 +70,7 @@ class Engine:
         self.env |= plan.env
         self.env |= {
             OWNER_TOKEN_ENV: self.token,
-            "FREEFALL_APP_KEYS": ",".join(sorted(plan.env)),
+            "FREEFALL_APP_KEYS": ",".join(sorted(KEY_ENVS & plan.env.keys())),
             "FREEFALL_EXIT_WITH_APP": "1",  # it ends when our pipe to it closes, even if we crash
             "AGENTICO_HOME": str(home()),
             "PYTHONUTF8": "1",
