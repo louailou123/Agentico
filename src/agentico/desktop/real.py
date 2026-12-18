@@ -51,7 +51,9 @@ class RealDesktop:
         masks = list(self._reading.passwords) if self._reading else []
         if share == "screen":
             masks += self._other_passwords(app)
-        for _ in range(4):
+        for turn in range(8):
+            if turn > 1:
+                time.sleep(0.1)  # the window is still opening or moving
             at = time.monotonic()
             shot = self._picture(app, share, masks)
             if shot is None:

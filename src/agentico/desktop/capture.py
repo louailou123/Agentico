@@ -63,13 +63,16 @@ def screen(region: Rect, masks: list[Rect]) -> Shot | None:
     PC is locked, or just woke up). Agentico's own windows are left out
     (WDA_EXCLUDEFROMCAPTURE). Call from one thread only."""
     global _screen
-    if _screen is None:
-        _screen = mss.MSS()
     left, top, right, bottom = region
-    try:
-        raw = _screen.grab({"left": left, "top": top, "width": right - left, "height": bottom - top})
-    except (ScreenShotError, OSError):
-        _screen = None  # a fresh one next time: its handles can be dead after a display change
+    box = {"left": left, "top": top, "width": right - left, "height": bottom - top}
+    for _ in range(2):  # its handles die with a display change: then once more with new ones
+        try:
+            _screen = _screen or mss.MSS()
+            raw = _screen.grab(box)
+            break
+        except (ScreenShotError, OSError):
+            _screen = None
+    else:
         return None
     return _finish(Image.frombytes("RGB", raw.size, bytes(raw.bgra), "raw", "BGRX"), region, masks)
 

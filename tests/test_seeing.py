@@ -156,7 +156,11 @@ def test_a_locked_screen_gives_no_picture_and_comes_back(monkeypatch):
         def grab(self, _):
             raise ScreenShotError("BitBlt failed")
 
-    monkeypatch.setattr(capture, "_screen", Locked())
     region = windows.monitors()[0].rect
-    assert capture.screen(region, []) is None
+    monkeypatch.setattr(capture, "_screen", Locked())
+    assert capture.screen(region, []).region == region, "a dead handle was not replaced"
+    with monkeypatch.context() as m:
+        m.setattr(capture.mss, "MSS", Locked)
+        m.setattr(capture, "_screen", None)
+        assert capture.screen(region, []) is None
     assert capture.screen(region, []).region == region

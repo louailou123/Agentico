@@ -164,8 +164,11 @@ class Session:
             self.app = await self.call(self.desktop.front_app)
         self._last = self._last_state = None  # send this look whole
         if not await self._look():
-            name = self.app.name if self.app else "the app"
-            self.notify("problem", text=f"{name} has no open window to look at.")
+            if self.share.kind == "app":
+                name = self.app.name if self.app else "The app"
+                self.notify("problem", text=f"{name} has no open window to look at.")
+            else:
+                self.notify("problem", text="Windows gave no picture of the screen. Try again in a moment.")
             return False
         return True
 
