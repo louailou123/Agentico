@@ -17,6 +17,12 @@ from . import theme
 SIZE = 26  # the arrow
 MAX_TEXT_WIDTH = 300
 BESIDE = (18, 22)  # from the user's pointer, at 100%
+RESULTS = ("done", "stopped", "problem")  # shown for a while, then gone
+
+
+def _time_to_read(words: str) -> int:
+    """Milliseconds, at about three words a second."""
+    return int(min(12.0, 2.5 + len(words.split()) / 3) * 1000)
 
 
 class Companion(QWidget):
@@ -31,7 +37,8 @@ class Companion(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAccessibleName("Agentico")
         self.state = "idle"
-        self.text = ""
+        self.text = ""  # the label of the state or the step
+        self.words = ""  # what the agent is telling you; shown instead while there is some
         self.hollow = False  # a dry run: it only shows
         self.target: tuple[float, float] | None = None  # screen pixels; None: beside the user's pointer
         self.at: list[float] | None = None
@@ -40,24 +47,27 @@ class Companion(QWidget):
         self._arrived = 0.0
         self._tick = QTimer(self, interval=16, timeout=self._move)
         self._leave = QTimer(self, singleShot=True, timeout=self.hide_now)
+        self._read = QTimer(self, singleShot=True, timeout=self._was_read)
         self._hidden_from_capture = False
 
     # ------------------------------------------------------------------ what to show
     def show_state(self, state: str, text: str = "", *, hollow: bool = False) -> None:
-        """idle | listening | thinking | working | waiting | done | stopped | problem | say"""
+        """listening | thinking | working | waiting | done | stopped | problem | idle"""
         self.state, self.hollow = state, hollow
         self._leave.stop()
+        if state not in ("thinking", "working", "done", "idle"):
+            self._stop_saying()  # these cannot wait
         if state == "idle":
-            self.hide_now()
+            if not self.words:
+                self.hide_now()
             return
         if state in ("listening", "thinking"):
             self.target = None
         self.text = text or {"listening": "Listening", "waiting": "Waiting for your answer", "stopped": "Stopped"}.get(state, "")
         self._resize()
         self._appear()
-        if state in ("done", "stopped", "problem", "say"):
-            # Long enough to read it: about three words a second.
-            self._leave.start(int(min(12.0, 2.5 + len(self.text.split()) / 3) * 1000))
+        if state in RESULTS and not self.words:
+            self._leave.start(_time_to_read(self.text))
 
     def go(self, x: float | None, y: float | None, text: str, *, hollow: bool = False) -> None:
         """Fly to a place on the screen and say what happens there."""
@@ -71,11 +81,36 @@ class Companion(QWidget):
         self._resize()
         self._appear()
 
+    def say(self, words: str) -> None:
+        """The agent tells you something. It stays until you had time to read
+        it, while the arrow goes on with the work."""
+        self._leave.stop()
+        self.words = words
+        self._resize()
+        self._appear()
+        self._read.start(_time_to_read(words))
+
+    def _stop_saying(self) -> None:
+        self._read.stop()
+        self.words = ""
+
+    def _was_read(self) -> None:
+        self.words = ""
+        if self.state == "idle" or (self.state == "done" and self.text == "Done"):
+            self.hide_now()
+            return
+        self._resize()
+        self.update()
+        if self.state in RESULTS:
+            self._leave.start(_time_to_read(self.text))
+
     def level(self, value: float) -> None:
         self._level = max(value, self._level * 0.8)
 
     def hide_now(self) -> None:
         self._tick.stop()
+        self._leave.stop()
+        self._stop_saying()
         self.hide()
         self.target = self.at = None
         self.state, self.text = "idle", ""
@@ -139,17 +174,21 @@ class Companion(QWidget):
     def _text_rect(self) -> QRectF:
         box = QRectF(0, 0, MAX_TEXT_WIDTH, 400)
         flags = Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignLeft
-        return QFontMetricsF(self._font()).boundingRect(box, flags, self.text)
+        return QFontMetricsF(self._font()).boundingRect(box, flags, self.words or self.text)
 
     def _tag_size(self) -> QSize:
-        if self.state == "thinking" and not self.text:
+        if self._thinks:
             return QSize(46, 26)
         r = self._text_rect()
         extra = 34 if self.state == "listening" else 0
         return QSize(math.ceil(r.width()) + 22 + extra, math.ceil(r.height()) + 12)
 
     def _has_tag(self) -> bool:
-        return bool(self.text) or self.state == "thinking"
+        return bool(self.words or self.text) or self.state == "thinking"
+
+    @property
+    def _thinks(self) -> bool:
+        return self.state == "thinking" and not self.words
 
     def _resize(self) -> None:
         tag = self._tag_size() if self._has_tag() else QSize(0, 0)
@@ -185,9 +224,9 @@ class Companion(QWidget):
         x = 0 if self._flip_x else self.width() - size.width()
         y = 0 if self._flip_y else self.height() - size.height()
         tag = QRectF(x + 1, y + 1, size.width() - 2, size.height() - 2)
-        plain = self.state == "say" or self.hollow
+        plain = bool(self.words) or self.hollow
         back = QColor(c.ask if ask else "white" if plain else c.agent)
-        front = QColor(c.on_ask if ask else c.text if self.state == "say" else c.agent if plain else "white")
+        front = QColor(c.on_ask if ask else c.text if self.words else c.agent if plain else "white")
         path = QPainterPath()
         path.addRoundedRect(tag, 4, 4)
         p.setPen(QPen(QColor(c.agent) if plain else QColor("white"), 1.5))
@@ -195,7 +234,7 @@ class Companion(QWidget):
         p.drawPath(path)
         p.setPen(front)
         inner = tag.adjusted(10, 5, -10, -5)
-        if self.state == "thinking" and not self.text:
+        if self._thinks:
             self._dots(p, tag, front)
             return
         if self.state == "listening":
@@ -203,7 +242,7 @@ class Companion(QWidget):
             inner.setLeft(inner.left() + 34)
         p.setFont(self._font())
         p.setPen(front)
-        p.drawText(inner, Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text)
+        p.drawText(inner, Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.words or self.text)
 
     def _dots(self, p: QPainter, tag: QRectF, color: QColor) -> None:
         t = time.monotonic() * 3 if theme.animations_on() else 0

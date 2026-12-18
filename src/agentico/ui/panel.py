@@ -136,7 +136,7 @@ class Panel(QWidget):
     def show_task(self, title: str, state: str, note: str) -> None:
         self.task_title.setText(title)
         words = {"active": "Working on it", "queued": "Next", "done": "Done", "stopped": "Stopped"}.get(state, state)
-        self.task_note.setText(f"{words}. {note}" if note else words)
+        self.task_note.setText(f"{words}. {note}" if note and state != "stopped" else words)
         self.task.show()
         self.adjustSize()
 

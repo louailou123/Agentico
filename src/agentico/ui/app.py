@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import time
 
@@ -15,14 +16,13 @@ from .. import keys, voice
 from ..recipients import engine_plan, recipients
 from ..settings import Settings
 from . import theme
-from .companion import Companion
+from .companion import RESULTS, Companion
 from .confirm import Confirm
 from .ink import Ink
 from .panel import MODE_NAMES, Panel, keys_text
 from .settings import SettingsWindow
 from .setup import Setup
 
-RESULTS = ("done", "stopped", "problem", "say")  # these stay on screen until they were read
 
 
 def _door() -> str:
@@ -32,6 +32,7 @@ def _door() -> str:
 
 def already_running() -> bool:
     """Another Agentico is open: ask it to show itself."""
+    ctypes.windll.user32.AllowSetForegroundWindow(-1)  # so its panel can come to the front
     s = QLocalSocket()
     s.connectToServer(_door())
     if not s.waitForConnected(500):
@@ -56,6 +57,7 @@ class App(QObject):
         self.panel, self.companion, self.ink, self.confirm = Panel(), Companion(), Ink(), Confirm()
         self.window: QWidget | None = None  # setup or settings
         self._asking = False
+        self._said_no_at = -9.0
 
         self.panel.asked.connect(self.ask)
         self.panel.stopped.connect(worker.stop)
@@ -65,7 +67,7 @@ class App(QObject):
         worker.state.connect(self._state)
         worker.acting.connect(self._acting)
         worker.ink.connect(self.ink.add)
-        worker.say.connect(lambda words: self.companion.show_state("say", words))
+        worker.say.connect(self.companion.say)
         worker.task.connect(self._task)
         worker.problem.connect(self._problem)
         worker.confirm.connect(self._confirm)
@@ -211,7 +213,7 @@ class App(QObject):
         self.worker.ask(words)
 
     def _state(self, state: str) -> None:
-        was, self._busy = self._busy, state != "idle"
+        self._busy = state != "idle"
         self.panel.show_busy(self._busy)
         self._badge()
         c = self.companion
@@ -219,12 +221,9 @@ class App(QObject):
             self.ink.clear()
         if state == "idle":
             if c.state not in RESULTS:
-                c.hide_now()
-        elif state == "thinking" and was and c.state == "say":
-            pass  # it is still telling you something
+                c.show_state("idle")
         elif state == "working":
-            if c.state != "say":
-                c.go(None, None, "", hollow=self._hollow)
+            c.go(None, None, "", hollow=self._hollow)
         elif state != "waiting":
             c.show_state(state, hollow=self._hollow)
 
@@ -235,10 +234,13 @@ class App(QObject):
         self.panel.show_task(title, state, note)
         if state == "done":
             self.companion.show_state("done", note or "Done", hollow=self._hollow)
-        elif state == "stopped" and self.companion.state != "problem":
+        elif state == "stopped" and self.companion.state not in ("problem", "stopped"):
             self.companion.show_state("stopped")
 
     def _problem(self, words: str) -> None:
+        if words.startswith("Task stopped") and time.monotonic() - self._said_no_at < 5:
+            self.companion.show_state("stopped", "You said no, so I stopped.")
+            return
         self.companion.show_state("problem", words)
         self.panel.show_problem(words)
 
@@ -256,6 +258,7 @@ class App(QObject):
             self.companion.go(None, None, "", hollow=self._hollow)
 
     def _answered(self, key: str, yes: bool) -> None:
+        self._said_no_at = -9.0 if yes else time.monotonic()
         self.worker.answer(key, yes)
 
     def _shortcut_taken(self, shortcut: str) -> None:

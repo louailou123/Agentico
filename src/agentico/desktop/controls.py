@@ -7,12 +7,8 @@ their text is never asked for. Use a Reader from one thread.
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass, field, replace
 from typing import Any
-
-if not hasattr(sys, "coinit_flags"):
-    sys.coinit_flags = 0  # COINIT_MULTITHREADED, what UI Automation clients should use
 
 import comtypes
 import comtypes.client
@@ -75,7 +71,10 @@ def _inside(a: Rect, b: Rect) -> bool:
 
 class Reader:
     def __init__(self) -> None:
-        comtypes.CoInitializeEx(sys.coinit_flags)
+        try:
+            comtypes.CoInitializeEx(0)  # multithreaded, what UI Automation clients should use
+        except OSError:
+            pass  # this thread has a mode already (the tests' main thread); that works too
         self.uia = comtypes.client.CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2)
         # An app that does not answer costs this much, not the default minute.
         self.uia.ConnectionTimeout = 2000

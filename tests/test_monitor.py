@@ -90,3 +90,19 @@ def test_a_shortcut_another_program_has_is_reported():
     finally:
         a.close()
         b.close()
+
+
+def test_holding_the_talk_key_is_seen_from_press_to_release():
+    """F23 is on no keyboard here, and Windows hands a shortcut to its owner only."""
+    seen = []
+    m = Monitor(lambda _: None, lambda down, seconds: seen.append((down, seconds)))
+    try:
+        assert m.set_shortcut("f23")
+        for flags, wait in ((0, 0.4), (2, 0.2)):
+            key = (INPUT * 1)(_key_input(vk=0x86, flags=flags))
+            user32.SendInput(1, key, ctypes.sizeof(INPUT))
+            time.sleep(wait)
+        assert [down for down, _ in seen] == [True, False]
+        assert 0.3 < seen[1][1] < 0.6
+    finally:
+        m.close()

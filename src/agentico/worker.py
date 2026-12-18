@@ -102,11 +102,14 @@ class Worker(QObject):
     def quit(self) -> None:
         if not self._thread.is_alive():
             return
-        if self._monitor:
-            self._monitor.close()
-        asyncio.run_coroutine_threadsafe(self._shut(), self.loop).result(10)
+        try:
+            asyncio.run_coroutine_threadsafe(self._shut(), self.loop).result(10)
+        except Exception:
+            log.exception("while closing")
         self.loop.call_soon_threadsafe(self.loop.stop)
         self._thread.join(5)
+        if self._monitor:
+            self._monitor.close()
 
     # ------------------------------------------------------------------ plumbing
     def _run(self) -> None:
@@ -369,7 +372,11 @@ class Worker(QObject):
         for job in list(self._jobs):
             job.cancel()
         await asyncio.gather(*self._jobs, return_exceptions=True)
-        await self._disconnect()
+        try:
+            async with asyncio.timeout(4):  # an app that does not answer must not keep us open
+                await self._disconnect()
+        except Exception:
+            log.exception("while disconnecting")
         await self._stop_engine()
         self._pool.shutdown(wait=False)
 

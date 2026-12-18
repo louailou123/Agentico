@@ -78,6 +78,9 @@ def make(qt):
             Settings(**settings).save()
         a = app_module.App(qt, FakeWorker(), tray=False)
         made.append(a)
+        a.opened = []  # the panel closes itself when another window is in front, as while somebody uses the PC
+        real = a.panel.open
+        a.panel.open = lambda: (a.opened.append(1), real())
         a.start()
         return a
 
@@ -131,7 +134,7 @@ def test_demo_needs_no_key(qt, make):
         a.window.next.click()
     assert a.settings.setup_done and a.settings.vendor == ""
     QTest.qWait(30)
-    assert a.panel.isVisible() and "Nothing leaves" in a.panel.sends.text()
+    assert a.opened and "Nothing leaves" in a.panel.sends.text()
 
 
 def test_a_pasted_key_is_not_given_to_another_company(qt, stored):
@@ -323,12 +326,43 @@ def test_the_companion_through_a_task(qt, make):
     assert not c.isVisible()
 
 
+def test_saying_no_is_not_shown_as_an_error(qt, make):
+    a = make(**READY)
+    a.worker.state.emit("working")
+    a.worker.confirm.emit("k", "press return", 60.0)
+    a.confirm.cancel.click()
+    assert ("answer", "k", False) in a.worker.calls
+    a.worker.problem.emit("Task stopped: command failed or denied")
+    a.worker.task.emit("t", "stopped", "Task stopped: command failed or denied")
+    a.worker.state.emit("idle")
+    assert a.companion.text == "You said no, so I stopped." and not a.panel.problem.isVisibleTo(a.panel)
+
+
 def test_an_answer_stays_long_enough_to_read(qt, make):
     a = make(**READY)
-    a.worker.state.emit("thinking")
-    a.worker.say.emit("It is under Display.")
-    a.worker.state.emit("idle")
-    assert a.companion.isVisible() and a.companion.text == "It is under Display."
+    c, w = a.companion, a.worker
+    w.state.emit("thinking")
+    w.say.emit("It is under Display.")
+    w.acting.emit(400, 300, "Display")
+    assert c.words == "It is under Display." and c.target == (400, 300)
+    w.task.emit("where is it", "done", "")
+    w.state.emit("idle")
+    assert c.isVisible() and c.words
+    c._was_read()
+    assert not c.isVisible()
+
+
+def test_after_reading_the_step_shows_again(qt, make):
+    a = make(**READY)
+    c, w = a.companion, a.worker
+    w.state.emit("working")
+    w.say.emit("First the name.")
+    w.acting.emit(400, 300, "Type “Zoé”")
+    c._was_read()
+    assert c.isVisible() and (c.words, c.text) == ("", "Type “Zoé”")
+    w.say.emit("Now this.")
+    w.problem.emit("The engine does not answer.")
+    assert (c.words, c.text) == ("", "The engine does not answer.")
 
 
 def test_a_second_launch_opens_the_first(qt, make):
@@ -336,9 +370,9 @@ def test_a_second_launch_opens_the_first(qt, make):
     a = make(**READY)
     assert app_module.already_running()
     end = time.monotonic() + 3
-    while not a.panel.isVisible() and time.monotonic() < end:
+    while not a.opened and time.monotonic() < end:
         QTest.qWait(10)
-    assert a.panel.isVisible()
+    assert a.opened
 
 
 def test_windows_leaves_our_windows_out_of_screenshots(qt, make):

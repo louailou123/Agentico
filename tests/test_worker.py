@@ -1,5 +1,7 @@
 """End to end: the real engine with a scripted model, acting on the test app."""
 
+import ctypes
+import os
 import time
 
 import pytest
@@ -60,7 +62,7 @@ class SilentRecorder:
 def make(qt, tmp_path, monkeypatch):
     made = []
 
-    def make(script, app=None, mode="dry-run", share="app", stt="off", **settings):
+    def make(script, app=None, mode="dry-run", share="app", stt="off", watch=False, **settings):
         path = tmp_path / "script.txt"
         path.write_text(script, encoding="utf-8")
         env = {"FREEFALL_FAKE_SCRIPT_FILE": str(path)}
@@ -71,9 +73,9 @@ def make(qt, tmp_path, monkeypatch):
             def front_app(self):
                 return app.app if app else None
 
-        w = Worker(OnlyTheTestApp, SilentRecorder, watch_input=False)
+        w = Worker(OnlyTheTestApp, SilentRecorder, watch_input=watch)
         heard = Heard(w, qt)
-        w.start(Settings(mode=mode, share=share, setup_done=True, **settings))
+        w.start(Settings(mode=mode, share=share, setup_done=True, shortcut="ctrl+alt+shift+f23", **settings))
         made.append(w)
         return w, heard
 
@@ -158,6 +160,23 @@ def test_the_engine_dying_is_told_and_the_next_request_works(make, app):
     heard.wait("state", lambda s: s == "working")
 
 
+def test_a_refused_request_is_not_left_hanging(make, app):
+    """The engine does not let a scripted model act on the whole screen."""
+    w, heard = make('done "x"\n', app, "background", share="screen")
+    w.ask("one")
+    assert "Dry-run" in heard.wait("problem")[0]
+    heard.wait("state", lambda s: s == "idle")
+
+
+def test_quitting_in_the_middle_of_a_task(make, app):
+    w, heard = make("wait 10000\n", app, "background", watch=True)
+    w.ask("one")
+    heard.wait("state", lambda s: s == "working")
+    engine, t = w._engine, time.monotonic()
+    w.quit()
+    assert not engine.alive and time.monotonic() - t < 8
+
+
 def test_the_app_closing_is_told(make, app):
     w, heard = make("wait 10000\n", app, "background")
     w.ask("one")
@@ -187,3 +206,21 @@ def test_a_tap_on_the_talk_keys_is_explained(make, app):
     assert "Hold" in heard.wait("problem")[0]
     heard.wait("state", lambda s: s == "idle")
 
+
+
+@pytest.mark.skipif(not os.environ.get("AGENTICO_REAL_INPUT"), reason="set AGENTICO_REAL_INPUT=1 to run it")
+def test_esc_twice_stops_a_task(make, app, alone):
+    """Real key presses, so only while nobody uses the PC and with the test app in front."""
+    from freefall.act.windows import INPUT, _key_input
+
+    w, heard = make("wait 10000\n", app, "background", watch=True)
+    windows.bring_to_front(app.app)
+    w.ask("one")
+    heard.wait("state", lambda s: s == "working")
+    if not windows.in_front(app.app):
+        pytest.skip("another window came to the front")
+    for flags in (0, 2, 0, 2):
+        key = (INPUT * 1)(_key_input(vk=0x1B, flags=flags))
+        windows.user32.SendInput(1, key, ctypes.sizeof(INPUT))
+        time.sleep(0.05)
+    assert heard.wait("task", lambda title, state, note: state == "stopped", timeout=3)

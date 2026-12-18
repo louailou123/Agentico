@@ -334,10 +334,8 @@ class Session:
                 note = (d.get("notes") or [""])[-1]
                 self.notify("task", title=d.get("title", ""), state=d.get("state", ""), note=note)
             case "error":
-                if d.get("code") in ("audio", "audio_empty", "audio_busy", "missing_key", "bad_event") and not (
-                    self.label in ("Thinking", "Working", "Waiting for you")
-                ):
-                    self._went_idle()  # the request never became a task
+                if self.label not in ("Thinking", "Working", "Waiting for you"):
+                    self._went_idle()  # the request never became a task; if it does after all, a label says so
                 self.notify("problem", text=d.get("message") or "Something went wrong.")
 
     async def _labelled(self, label: str) -> None:
